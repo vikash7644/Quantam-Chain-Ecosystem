@@ -27,6 +27,25 @@ This checklist is intentionally conservative. A passing unit-test suite is not p
 - [ ] End-to-end multi-node testnet deployment and external test instructions.
 - [ ] Independent security review and documented incident/recovery process before any real-value use.
 
+## PoW node implementation status
+
+The PoW protocol core is currently a library path, not a running node service.
+
+- `PowBlockchain` validates PoW headers, parent linkage, median-time-past, transaction commitments, and capped miner subsidy.
+- `PersistentPowChain` replays and appends validated PoW blocks to a local JSONL journal.
+- The existing `src/bin/node.rs` binary uses the legacy `Blockchain` / `PersistentChain` path. It does **not** mine or validate PoW blocks.
+- There is no PoW-specific RPC listener, peer-to-peer transport, block gossip, peer synchronization, or multi-node fork-choice implementation yet.
+- The experimental UTXO module is not connected to this PoW block path.
+
+Next implementation sequence:
+1. Add a separate PoW node binary with explicit genesis timestamp/hash/target configuration and a dedicated journal.
+2. Expose read-only chain status and block lookup before enabling any remote mining or submission endpoint.
+3. Add local bounded mining against the node's current expected target, with miner address validation and atomic journal append.
+4. Add restart/replay, malformed-request, timestamp, retarget-boundary, and supply-cap integration tests.
+5. Only then add authenticated peer transport and multi-node synchronization.
+
+Until these steps and the multi-node release gates pass, report the PoW network as not launched and its live mined-block count as zero.
+
 ## Release gates
 
 ### Gate A — single-node correctness
