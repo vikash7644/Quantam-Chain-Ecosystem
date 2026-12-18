@@ -412,10 +412,7 @@ mod tests {
             output_index: 1,
         };
         assert_eq!(
-            UtxoSet::from_genesis([
-                (outpoint.clone(), output.clone()),
-                (outpoint, output),
-            ]),
+            UtxoSet::from_genesis([(outpoint.clone(), output.clone()), (outpoint, output),]),
             Err(UtxoError::OutputAlreadyExists)
         );
     }
