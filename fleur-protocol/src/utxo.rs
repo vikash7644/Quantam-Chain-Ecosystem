@@ -61,7 +61,9 @@ impl UtxoTransaction {
             if input.public_key.len() != 64 {
                 return Err(UtxoError::InvalidPublicKey);
             }
-            if input.signature.len() != 128 {
+            // Empty signatures are permitted only while constructing the
+            // unsigned signing payload; verification rejects them later.
+            if !input.signature.is_empty() && input.signature.len() != 128 {
                 return Err(UtxoError::InvalidSignature);
             }
         }
