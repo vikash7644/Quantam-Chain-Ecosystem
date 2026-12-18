@@ -79,11 +79,34 @@ pub fn verify_pow_header(
     Ok(())
 }
 
+/// Enforce median-time-past (MTP): a candidate timestamp must be strictly
+/// greater than the median timestamp of its preceding blocks. The caller
+/// supplies up to the protocol's configured history window in chain order.
+/// This helper is deterministic; wall-clock/future-drift checks belong in
+/// peer policy and must not make historical block replay depend on local time.
+pub fn verify_median_time_past(
+    candidate_timestamp: u64,
+    previous_timestamps: &[u64],
+) -> Result<(), PowError> {
+    if previous_timestamps.is_empty() {
+        return Err(PowError::MissingTimestampHistory);
+    }
+    let mut ordered = previous_timestamps.to_vec();
+    ordered.sort_unstable();
+    let median = ordered[ordered.len() / 2];
+    if candidate_timestamp <= median {
+        return Err(PowError::InvalidTimestamp);
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowError {
     BadHeight,
     BadParent,
     InsufficientWork,
+    MissingTimestampHistory,
+    InvalidTimestamp,
 }
 
 #[cfg(test)]
@@ -190,6 +213,34 @@ mod tests {
         header.target = [0; 32];
         header.nonce = u64::MAX;
         assert_eq!(search_nonce(header, 2), None);
+    }
+
+    #[test]
+    fn median_time_past_requires_timestamp_strictly_after_median() {
+        assert_eq!(
+            verify_median_time_past(101, &[90, 100, 80, 99, 95]),
+            Ok(())
+        );
+        assert_eq!(
+            verify_median_time_past(100, &[90, 100, 80, 99, 95]),
+            Err(PowError::InvalidTimestamp)
+        );
+        assert_eq!(
+            verify_median_time_past(99, &[90, 100, 80, 99, 95]),
+            Err(PowError::InvalidTimestamp)
+        );
+    }
+
+    #[test]
+    fn median_time_past_is_order_independent_and_requires_history() {
+        assert_eq!(
+            verify_median_time_past(11, &[9, 1, 7, 3, 5]),
+            verify_median_time_past(11, &[5, 3, 1, 9, 7])
+        );
+        assert_eq!(
+            verify_median_time_past(11, &[]),
+            Err(PowError::MissingTimestampHistory)
+        );
     }
 
     #[test]
