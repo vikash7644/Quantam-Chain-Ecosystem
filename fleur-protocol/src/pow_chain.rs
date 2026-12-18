@@ -388,12 +388,7 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS,
         )]);
-        let mut chain = PowBlockchain::new(
-            state,
-            genesis,
-            TEST_GENESIS_TIMESTAMP,
-            [0xff; 32],
-        );
+        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
