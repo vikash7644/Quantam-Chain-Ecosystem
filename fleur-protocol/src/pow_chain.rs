@@ -438,7 +438,9 @@ mod tests {
         let before = chain.clone();
         assert_eq!(
             chain.apply_block(&second),
-            Err(PowChainError::InvalidProofOfWork(PowError::InvalidTimestamp))
+            Err(PowChainError::InvalidProofOfWork(
+                PowError::InvalidTimestamp
+            ))
         );
         assert_eq!(chain, before);
 
