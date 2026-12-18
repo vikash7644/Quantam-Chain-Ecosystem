@@ -36,14 +36,17 @@ pub struct PowBlockchain {
     pub tip_hash: [u8; 32],
     /// Chain-configured target; block producers cannot choose an easier target.
     pub expected_target: [u8; 32],
-    /// Accepted timestamps for MTP and the current difficulty epoch.
+    /// Recent accepted timestamps, including genesis, for median-time-past.
     timestamp_history: Vec<u64>,
+    /// Timestamp at the previous difficulty epoch boundary (genesis at height 0).
+    retarget_start_timestamp: u64,
 }
 
 impl PowBlockchain {
     pub fn new(
         genesis_state: LedgerState,
         genesis_hash: [u8; 32],
+        genesis_timestamp: u64,
         expected_target: [u8; 32],
     ) -> Self {
         Self {
@@ -51,7 +54,8 @@ impl PowBlockchain {
             tip_height: 0,
             tip_hash: genesis_hash,
             expected_target,
-            timestamp_history: Vec::new(),
+            timestamp_history: vec![genesis_timestamp],
+            retarget_start_timestamp: genesis_timestamp,
         }
     }
 
@@ -102,26 +106,27 @@ impl PowBlockchain {
         let mut next_timestamp_history = self.timestamp_history.clone();
         next_timestamp_history.push(block.header.timestamp);
         let mut next_expected_target = self.expected_target;
+        let mut next_retarget_start_timestamp = self.retarget_start_timestamp;
 
         // The just-accepted boundary block still uses the old target. The
         // newly calculated target applies to the following block.
         if expected_height % DIFFICULTY_ADJUSTMENT_INTERVAL == 0 {
-            if let (Some(first), Some(last)) = (
-                next_timestamp_history.first(),
-                next_timestamp_history.last(),
-            ) {
-                let actual_timespan = last.saturating_sub(*first);
-                next_expected_target = calculate_retarget(
-                    self.expected_target,
-                    actual_timespan,
-                    TARGET_TIMESPAN_SECONDS,
-                )
-                .map_err(PowChainError::InvalidProofOfWork)?;
-            }
+            let actual_timespan = block
+                .header
+                .timestamp
+                .saturating_sub(self.retarget_start_timestamp);
+            next_expected_target = calculate_retarget(
+                self.expected_target,
+                actual_timespan,
+                TARGET_TIMESPAN_SECONDS,
+            )
+            .map_err(PowChainError::InvalidProofOfWork)?;
+            next_retarget_start_timestamp = block.header.timestamp;
         }
 
-        // Keep exactly enough history for MTP and one retarget window.
-        let max_history = DIFFICULTY_ADJUSTMENT_INTERVAL as usize;
+        // Keep the latest eleven timestamps for MTP. Retarget timing is tracked
+        // independently from the timestamp at the previous epoch boundary.
+        let max_history = 11usize;
         if next_timestamp_history.len() > max_history {
             next_timestamp_history.remove(0);
         }
@@ -132,6 +137,7 @@ impl PowBlockchain {
         self.tip_hash = next_hash;
         self.expected_target = next_expected_target;
         self.timestamp_history = next_timestamp_history;
+        self.retarget_start_timestamp = next_retarget_start_timestamp;
         Ok(next_hash)
     }
 }
@@ -148,13 +154,19 @@ impl PersistentPowChain {
         journal_path: impl AsRef<Path>,
         genesis_state: LedgerState,
         genesis_hash: [u8; 32],
+        genesis_timestamp: u64,
         expected_target: [u8; 32],
     ) -> Result<Self, PowChainError> {
         const MAX_JOURNAL_BYTES: usize = 64 * 1024 * 1024;
         const MAX_JOURNAL_BLOCKS: usize = 100_000;
 
         let journal_path = journal_path.as_ref().to_path_buf();
-        let mut chain = PowBlockchain::new(genesis_state, genesis_hash, expected_target);
+        let mut chain = PowBlockchain::new(
+            genesis_state,
+            genesis_hash,
+            genesis_timestamp,
+            expected_target,
+        );
         let journal = match fs::read_to_string(&journal_path) {
             Ok(contents) => contents,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -240,6 +252,8 @@ pub enum PowChainError {
 mod tests {
     use super::*;
 
+    const TEST_GENESIS_TIMESTAMP: u64 = 1_799_999_999;
+
     fn candidate(genesis: [u8; 32]) -> PowBlock {
         let transactions = Vec::new();
         let miner = "flr_test_miner".to_string();
@@ -262,7 +276,7 @@ mod tests {
     #[test]
     fn pow_chain_accepts_valid_empty_block_and_advances_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate(genesis);
         let expected_hash = block.header.pow_hash();
 
@@ -283,7 +297,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_insufficient_work_without_advancing_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0; 32]);
         let mut block = candidate(genesis);
         block.header.target = [0; 32];
         let before = chain.clone();
@@ -300,7 +314,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_block_selected_easier_target_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0x7f; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0x7f; 32]);
         let block = candidate(genesis);
         let before = chain.clone();
 
@@ -314,7 +328,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_wrong_transaction_root_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let mut block = candidate(genesis);
         block.header.transactions_root = [9; 32];
         let before = chain.clone();
@@ -334,7 +348,7 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS - remaining,
         )]);
-        let mut chain = PowBlockchain::new(state, genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
@@ -354,7 +368,7 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS,
         )]);
-        let mut chain = PowBlockchain::new(state, genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
@@ -370,7 +384,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_empty_miner_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let mut block = candidate(genesis);
         block.miner = "  ".into();
         let bytes = serde_json::to_vec(&(&block.miner, &block.transactions)).unwrap();
@@ -409,7 +423,7 @@ mod tests {
         let expected_hash = block.header.pow_hash();
         {
             let mut persistent =
-                PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32])
+                PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32])
                     .unwrap();
             assert_eq!(persistent.append_block(&block), Ok(expected_hash));
             assert_eq!(
@@ -419,8 +433,9 @@ mod tests {
         }
 
         let reopened =
-            PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32]).unwrap();
+            PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]).unwrap();
         assert_eq!(reopened.chain.tip_height, 1);
+        assert_eq!(reopened.chain.retarget_start_timestamp, TEST_GENESIS_TIMESTAMP);
         assert_eq!(reopened.chain.tip_hash, expected_hash);
         assert_eq!(
             reopened.chain.ledger.issued_supply,
@@ -440,7 +455,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         let mut persistent =
-            PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32]).unwrap();
+            PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]).unwrap();
         let mut invalid = candidate(genesis);
         invalid.header.transactions_root = [0x55; 32];
 
@@ -456,8 +471,13 @@ mod tests {
     #[test]
     fn pow_chain_retargets_after_each_2016_block_epoch() {
         let genesis = [0x42; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
         let start_time = 1_800_000_000u64;
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            start_time - 300,
+            [0xff; 32],
+        );
 
         for height in 1..=DIFFICULTY_ADJUSTMENT_INTERVAL {
             let mut block = candidate(chain.tip_hash);
@@ -472,14 +492,15 @@ mod tests {
         assert_eq!(chain.tip_height, DIFFICULTY_ADJUSTMENT_INTERVAL);
         let expected_target = crate::pow::calculate_retarget(
             [0xff; 32],
-            (DIFFICULTY_ADJUSTMENT_INTERVAL - 1) * 300,
+            DIFFICULTY_ADJUSTMENT_INTERVAL * 300,
             TARGET_TIMESPAN_SECONDS,
         )
         .unwrap();
         assert_eq!(chain.expected_target, expected_target);
+        assert_eq!(chain.timestamp_history.len(), 11);
         assert_eq!(
-            chain.timestamp_history.len(),
-            DIFFICULTY_ADJUSTMENT_INTERVAL as usize
+            chain.retarget_start_timestamp,
+            start_time + (DIFFICULTY_ADJUSTMENT_INTERVAL - 1) * 300
         );
 
         let mut stale_target_block = candidate(chain.tip_hash);
@@ -505,7 +526,7 @@ mod tests {
     #[test]
     fn pow_chain_enforces_median_time_past_after_first_block() {
         let genesis = [6; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let first = candidate(genesis);
         chain.apply_block(&first).unwrap();
 
@@ -524,13 +545,13 @@ mod tests {
         second.header.timestamp = first.header.timestamp + 1;
         chain.apply_block(&second).unwrap();
         assert_eq!(chain.tip_height, 2);
-        assert_eq!(chain.timestamp_history.len(), 2);
+        assert_eq!(chain.timestamp_history.len(), 3);
     }
 
     #[test]
     fn pow_chain_rejects_wrong_parent_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate([4; 32]);
         let before = chain.clone();
 
