@@ -7,7 +7,10 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::pow::{verify_pow_header, PowError, PowHeader};
+use crate::pow::{
+    calculate_retarget, verify_pow_header, verify_median_time_past, PowError, PowHeader,
+    DIFFICULTY_ADJUSTMENT_INTERVAL, TARGET_TIMESPAN_SECONDS,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowBlock {
@@ -33,7 +36,7 @@ pub struct PowBlockchain {
     pub tip_hash: [u8; 32],
     /// Chain-configured target; block producers cannot choose an easier target.
     pub expected_target: [u8; 32],
-    /// Accepted block timestamps, retained for deterministic median-time-past checks.
+    /// Accepted timestamps for MTP and the current difficulty epoch.
     timestamp_history: Vec<u64>,
 }
 
@@ -52,12 +55,11 @@ impl PowBlockchain {
         }
     }
 
-    /// Verify header linkage, transaction commitment and PoW before applying
-    /// signed transfers. State and tip are updated only after all checks pass.
-    ///
-    /// This path intentionally does not yet implement difficulty retargeting,
-    /// timestamp rules, or device certificates. Persistent replay is provided
-    /// by PersistentPowChain below.
+    /// Verify header linkage, target, MTP, transaction commitment and PoW before
+    /// applying signed transfers. At each 2,016-block boundary, calculate the
+    /// next epoch's bounded target from the previous epoch's observed timespan.
+    /// State, tip and next target publish only after every block check succeeds.
+    /// Device certificates and future-drift policy remain unimplemented.
     pub fn apply_block(&mut self, block: &PowBlock) -> Result<[u8; 32], PowChainError> {
         let expected_height = self
             .tip_height
@@ -71,7 +73,7 @@ impl PowBlockchain {
 
         if !self.timestamp_history.is_empty() {
             let history_start = self.timestamp_history.len().saturating_sub(11);
-            crate::pow::verify_median_time_past(
+            verify_median_time_past(
                 block.header.timestamp,
                 &self.timestamp_history[history_start..],
             )
@@ -101,7 +103,27 @@ impl PowBlockchain {
         self.tip_height = expected_height;
         self.tip_hash = next_hash;
         self.timestamp_history.push(block.header.timestamp);
-        if self.timestamp_history.len() > 11 {
+
+        // The just-accepted boundary block still uses the old target. The
+        // newly calculated target applies to the following block.
+        if expected_height % DIFFICULTY_ADJUSTMENT_INTERVAL == 0 {
+            if let (Some(first), Some(last)) = (
+                self.timestamp_history.first(),
+                self.timestamp_history.last(),
+            ) {
+                let actual_timespan = last.saturating_sub(*first);
+                self.expected_target = calculate_retarget(
+                    self.expected_target,
+                    actual_timespan,
+                    TARGET_TIMESPAN_SECONDS,
+                )
+                .map_err(PowChainError::InvalidProofOfWork)?;
+            }
+        }
+
+        // Keep exactly enough history for MTP and one retarget window.
+        let max_history = DIFFICULTY_ADJUSTMENT_INTERVAL as usize;
+        if self.timestamp_history.len() > max_history {
             self.timestamp_history.remove(0);
         }
         Ok(next_hash)
