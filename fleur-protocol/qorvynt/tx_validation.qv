@@ -1,0 +1,86 @@
+# FLEUR transaction validation reference model in QORVYNT Lang.
+# Executable account-ledger policy model; not yet consensus-wired.
+# Amounts are integer base units. The Rust host verifies Ed25519 signatures.
+
+define alice_balance := 100000
+define bob_balance := 0
+define alice_nonce := 0
+define bob_nonce := 0
+define fees_burned := 0
+
+fn validate_and_apply(sender, recipient, amount, fee, nonce) {
+    # Validate all identifiers and scalar fields before mutating state.
+    if sender == recipient {
+        return false
+    }
+    if sender != 1 and sender != 2 {
+        return false
+    }
+    if recipient != 1 and recipient != 2 {
+        return false
+    }
+    if amount <= 0 {
+        return false
+    }
+    if fee < 0 {
+        return false
+    }
+
+    if sender == 1 {
+        if nonce != alice_nonce {
+            return false
+        }
+        if alice_balance < amount + fee {
+            return false
+        }
+    } otherwise {
+        if nonce != bob_nonce {
+            return false
+        }
+        if bob_balance < amount + fee {
+            return false
+        }
+    }
+
+    # State mutation begins only after every rejection condition has passed.
+    if sender == 1 {
+        alice_balance := alice_balance - amount - fee
+        alice_nonce := alice_nonce + 1
+    } otherwise {
+        bob_balance := bob_balance - amount - fee
+        bob_nonce := bob_nonce + 1
+    }
+
+    if recipient == 1 {
+        alice_balance := alice_balance + amount
+    } otherwise {
+        bob_balance := bob_balance + amount
+    }
+
+    fees_burned := fees_burned + fee
+    return true
+}
+
+# Valid fixture: Alice pays Bob 125 base units plus a fee of 3.
+show assert(validate_and_apply(1, 2, 125, 3, 0))
+show assert(alice_balance == 99872)
+show assert(bob_balance == 125)
+show assert(alice_nonce == 1)
+show assert(fees_burned == 3)
+
+# Replay, overspend, invalid amount/fee, self-transfer and bad addresses reject.
+show assert(not validate_and_apply(1, 2, 10, 1, 0))
+show assert(not validate_and_apply(1, 2, 999999, 0, 1))
+show assert(not validate_and_apply(1, 2, 0, 0, 1))
+show assert(not validate_and_apply(1, 2, 10, -1, 1))
+show assert(not validate_and_apply(1, 1, 10, 0, 1))
+show assert(not validate_and_apply(9, 2, 10, 0, 0))
+show assert(not validate_and_apply(1, 9, 10, 0, 1))
+
+# Every rejected transaction leaves balances, nonce and fee totals unchanged.
+show assert(alice_balance == 99872)
+show assert(bob_balance == 125)
+show assert(alice_nonce == 1)
+show assert(fees_burned == 3)
+
+show "FLEUR QORVYNT transaction validation checks passed"
