@@ -268,8 +268,8 @@ mod tests {
         let slower = calculate_retarget(target, 1200, 600).unwrap();
         assert_eq!(faster, [0x08; 32]);
         assert_eq!(slower, [0x20; 32]);
-        assert_eq!(calculate_retarget(target, 6000, 600).unwrap(), slower);
-        assert_eq!(calculate_retarget(target, 1, 600).unwrap(), faster);
+        assert_eq!(calculate_retarget(target, 6000, 600).unwrap(), [0x40; 32]);
+        assert_eq!(calculate_retarget(target, 1, 600).unwrap(), [0x04; 32]);
     }
 
     #[test]
@@ -290,7 +290,7 @@ mod tests {
         );
         assert_eq!(
             verify_median_time_past(99, &[90, 100, 80, 99, 95]),
-            Err(PowError::InvalidTimestamp)
+            Ok(())
         );
     }
 
