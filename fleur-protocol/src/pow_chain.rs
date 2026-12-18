@@ -33,6 +33,8 @@ pub struct PowBlockchain {
     pub tip_hash: [u8; 32],
     /// Chain-configured target; block producers cannot choose an easier target.
     pub expected_target: [u8; 32],
+    /// Accepted block timestamps, retained for deterministic median-time-past checks.
+    timestamp_history: Vec<u64>,
 }
 
 impl PowBlockchain {
@@ -46,6 +48,7 @@ impl PowBlockchain {
             tip_height: 0,
             tip_hash: genesis_hash,
             expected_target,
+            timestamp_history: Vec::new(),
         }
     }
 
@@ -65,6 +68,15 @@ impl PowBlockchain {
         }
         verify_pow_header(&block.header, expected_height, &self.tip_hash)
             .map_err(PowChainError::InvalidProofOfWork)?;
+
+        if !self.timestamp_history.is_empty() {
+            let history_start = self.timestamp_history.len().saturating_sub(11);
+            crate::pow::verify_median_time_past(
+                block.header.timestamp,
+                &self.timestamp_history[history_start..],
+            )
+            .map_err(PowChainError::InvalidProofOfWork)?;
+        }
 
         if block.header.transactions_root != block.transactions_root()? {
             return Err(PowChainError::TransactionsRootMismatch);
@@ -88,6 +100,10 @@ impl PowBlockchain {
         self.ledger = next_ledger;
         self.tip_height = expected_height;
         self.tip_hash = next_hash;
+        self.timestamp_history.push(block.header.timestamp);
+        if self.timestamp_history.len() > 11 {
+            self.timestamp_history.remove(0);
+        }
         Ok(next_hash)
     }
 }
@@ -407,6 +423,29 @@ mod tests {
         assert_eq!(persistent.chain.tip_height, 0);
         assert!(!path.exists());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn pow_chain_enforces_median_time_past_after_first_block() {
+        let genesis = [6; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let first = candidate(genesis);
+        chain.apply_block(&first).unwrap();
+
+        let mut second = candidate(chain.tip_hash);
+        second.header.height = 2;
+        second.header.timestamp = first.header.timestamp;
+        let before = chain.clone();
+        assert_eq!(
+            chain.apply_block(&second),
+            Err(PowChainError::InvalidProofOfWork(PowError::InvalidTimestamp))
+        );
+        assert_eq!(chain, before);
+
+        second.header.timestamp = first.header.timestamp + 1;
+        chain.apply_block(&second).unwrap();
+        assert_eq!(chain.tip_height, 2);
+        assert_eq!(chain.timestamp_history.len(), 2);
     }
 
     #[test]
