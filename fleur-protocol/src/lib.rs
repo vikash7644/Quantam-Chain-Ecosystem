@@ -130,6 +130,40 @@ impl LedgerState {
         })
     }
 
+    /// Issue the deterministic PoW block subsidy to its miner, respecting the hard cap.
+    /// This is crate-private so ordinary transaction/API callers cannot mint funds.
+    pub(crate) fn issue_block_subsidy(
+        &mut self,
+        miner: &str,
+        height: u64,
+    ) -> Result<Amount, ProtocolError> {
+        if miner.trim().is_empty() {
+            return Err(ProtocolError::EmptyAddress);
+        }
+        let subsidy = economics::capped_subsidy(height, self.issued_supply);
+        if subsidy == 0 {
+            return Ok(0);
+        }
+        let new_balance = self
+            .balance(miner)
+            .checked_add(subsidy)
+            .ok_or(ProtocolError::AmountOverflow)?;
+        let new_issued_supply = self
+            .issued_supply
+            .checked_add(subsidy)
+            .ok_or(ProtocolError::AmountOverflow)?;
+        if new_issued_supply > economics::MAX_SUPPLY_BASE_UNITS {
+            return Err(ProtocolError::SupplyCapExceeded {
+                maximum: economics::MAX_SUPPLY_BASE_UNITS,
+                attempted: new_issued_supply,
+            });
+        }
+        self.balances.insert(miner.to_string(), new_balance);
+        self.issued_supply = new_issued_supply;
+        debug_assert!(self.supply_invariant_holds());
+        Ok(subsidy)
+    }
+
     /// Current spendable balances, excluding fees burned by the protocol.
     pub fn circulating_supply(&self) -> Result<Amount, ProtocolError> {
         self.balances.values().try_fold(0u128, |sum, amount| {
