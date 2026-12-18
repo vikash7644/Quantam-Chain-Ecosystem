@@ -189,7 +189,6 @@ mod tests {
         assert_eq!(chain, before);
     }
 
-    
     #[test]
     fn pow_chain_caps_reward_at_remaining_supply() {
         let genesis = [3; 32];
@@ -204,7 +203,10 @@ mod tests {
         chain.apply_block(&block).unwrap();
 
         assert_eq!(chain.ledger.balance("flr_test_miner"), remaining);
-        assert_eq!(chain.ledger.issued_supply, crate::economics::MAX_SUPPLY_BASE_UNITS);
+        assert_eq!(
+            chain.ledger.issued_supply,
+            crate::economics::MAX_SUPPLY_BASE_UNITS
+        );
         assert!(chain.ledger.supply_invariant_holds());
     }
 
@@ -235,7 +237,10 @@ mod tests {
         block.header.transactions_root = Sha256::digest(bytes).into();
         let before = chain.clone();
 
-        assert_eq!(chain.apply_block(&block), Err(PowChainError::InvalidMinerAddress));
+        assert_eq!(
+            chain.apply_block(&block),
+            Err(PowChainError::InvalidMinerAddress)
+        );
         assert_eq!(chain, before);
     }
 
