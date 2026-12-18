@@ -3,6 +3,9 @@
 use crate::{LedgerState, ProtocolError, SignedTransaction};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use crate::pow::{verify_pow_header, PowError, PowHeader};
 
@@ -50,7 +53,8 @@ impl PowBlockchain {
     /// signed transfers. State and tip are updated only after all checks pass.
     ///
     /// This path intentionally does not yet implement difficulty retargeting,
-    /// timestamp rules, device certificates, or persistent-journal replay.
+    /// timestamp rules, or device certificates. Persistent replay is provided
+    /// by PersistentPowChain below.
     pub fn apply_block(&mut self, block: &PowBlock) -> Result<[u8; 32], PowChainError> {
         let expected_height = self
             .tip_height
@@ -88,6 +92,89 @@ impl PowBlockchain {
     }
 }
 
+
+/// Append-only persistence for the PoW chain path. Each line stores one
+/// validated PoW block; replay revalidates proof-of-work and all state changes.
+pub struct PersistentPowChain {
+    pub chain: PowBlockchain,
+    journal_path: PathBuf,
+}
+
+impl PersistentPowChain {
+    pub fn open(
+        journal_path: impl AsRef<Path>,
+        genesis_state: LedgerState,
+        genesis_hash: [u8; 32],
+        expected_target: [u8; 32],
+    ) -> Result<Self, PowChainError> {
+        const MAX_JOURNAL_BYTES: usize = 64 * 1024 * 1024;
+        const MAX_JOURNAL_BLOCKS: usize = 100_000;
+
+        let journal_path = journal_path.as_ref().to_path_buf();
+        let mut chain = PowBlockchain::new(genesis_state, genesis_hash, expected_target);
+        let journal = match fs::read_to_string(&journal_path) {
+            Ok(contents) => contents,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(PowChainError::Io(error.to_string())),
+        };
+        if journal.len() > MAX_JOURNAL_BYTES {
+            return Err(PowChainError::JournalTooLarge {
+                limit: MAX_JOURNAL_BYTES,
+                actual: journal.len(),
+            });
+        }
+
+        let mut replayed = 0usize;
+        for (line_index, line) in journal.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            if replayed >= MAX_JOURNAL_BLOCKS {
+                return Err(PowChainError::TooManyJournalBlocks {
+                    limit: MAX_JOURNAL_BLOCKS,
+                });
+            }
+            let block: PowBlock =
+                serde_json::from_str(line).map_err(|error| PowChainError::InvalidJournal {
+                    line: line_index + 1,
+                    message: error.to_string(),
+                })?;
+            chain.apply_block(&block)?;
+            replayed += 1;
+        }
+
+        Ok(Self { chain, journal_path })
+    }
+
+    /// Validate on a cloned chain, append and sync the block, then publish
+    /// the in-memory state. Invalid blocks are never appended.
+    pub fn append_block(&mut self, block: &PowBlock) -> Result<[u8; 32], PowChainError> {
+        let mut next_chain = self.chain.clone();
+        let hash = next_chain.apply_block(block)?;
+
+        if let Some(parent) = self
+            .journal_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            fs::create_dir_all(parent).map_err(|error| PowChainError::Io(error.to_string()))?;
+        }
+        let encoded = serde_json::to_string(block)
+            .map_err(|error| PowChainError::Encoding(error.to_string()))?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.journal_path)
+            .map_err(|error| PowChainError::Io(error.to_string()))?;
+        writeln!(file, "{encoded}").map_err(|error| PowChainError::Io(error.to_string()))?;
+        file.sync_all()
+            .map_err(|error| PowChainError::Io(error.to_string()))?;
+
+        self.chain = next_chain;
+        Ok(hash)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PowChainError {
     HeightOverflow,
@@ -97,6 +184,10 @@ pub enum PowChainError {
     InvalidMinerAddress,
     InvalidTransaction(ProtocolError),
     Encoding(String),
+    Io(String),
+    InvalidJournal { line: usize, message: String },
+    JournalTooLarge { limit: usize, actual: usize },
+    TooManyJournalBlocks { limit: usize },
 }
 
 #[cfg(test)]
@@ -256,6 +347,79 @@ mod tests {
         changed_miner.miner = "flr_other_miner".into();
 
         assert_ne!(changed_miner.transactions_root().unwrap(), original_root);
+    }
+
+
+    #[test]
+    fn persistent_pow_chain_replays_mining_reward_after_restart() {
+        let genesis = [8; 32];
+        let path = std::env::temp_dir().join(format!(
+            "fleur-pow-journal-{}-{}.jsonl",
+            std::process::id(),
+            genesis[0]
+        ));
+        let _ = std::fs::remove_file(&path);
+
+        let block = candidate(genesis);
+        let expected_hash = block.header.pow_hash();
+        {
+            let mut persistent = PersistentPowChain::open(
+                &path,
+                LedgerState::default(),
+                genesis,
+                [0xff; 32],
+            )
+            .unwrap();
+            assert_eq!(persistent.append_block(&block), Ok(expected_hash));
+            assert_eq!(
+                persistent.chain.ledger.balance("flr_test_miner"),
+                crate::economics::INITIAL_SUBSIDY_BASE_UNITS
+            );
+        }
+
+        let reopened = PersistentPowChain::open(
+            &path,
+            LedgerState::default(),
+            genesis,
+            [0xff; 32],
+        )
+        .unwrap();
+        assert_eq!(reopened.chain.tip_height, 1);
+        assert_eq!(reopened.chain.tip_hash, expected_hash);
+        assert_eq!(
+            reopened.chain.ledger.issued_supply,
+            crate::economics::INITIAL_SUBSIDY_BASE_UNITS
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn persistent_pow_chain_does_not_append_invalid_block() {
+        let genesis = [9; 32];
+        let path = std::env::temp_dir().join(format!(
+            "fleur-pow-invalid-journal-{}-{}.jsonl",
+            std::process::id(),
+            genesis[0]
+        ));
+        let _ = std::fs::remove_file(&path);
+
+        let mut persistent = PersistentPowChain::open(
+            &path,
+            LedgerState::default(),
+            genesis,
+            [0xff; 32],
+        )
+        .unwrap();
+        let mut invalid = candidate(genesis);
+        invalid.header.transactions_root = [0x55; 32];
+
+        assert_eq!(
+            persistent.append_block(&invalid),
+            Err(PowChainError::TransactionsRootMismatch)
+        );
+        assert_eq!(persistent.chain.tip_height, 0);
+        assert!(!path.exists());
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
