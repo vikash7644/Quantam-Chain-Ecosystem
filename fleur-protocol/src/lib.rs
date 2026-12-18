@@ -8,6 +8,7 @@ pub mod economics;
 pub mod evm;
 pub mod pow;
 pub mod pow_chain;
+pub mod utxo;
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
