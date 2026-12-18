@@ -19,8 +19,8 @@ but it does not share state with the persistent ledger.
 - SHA-256 block hashes, block-height checks, and parent-hash continuity checks.
 - Append-only JSONL journal with validation and deterministic replay on restart; startup rejects journals larger than 64 MiB or containing more than 100,000 blocks instead of attempting unbounded replay.
 - Operator health endpoint `GET /health` reports service status and current chain height for smoke checks and deployment probes.
-- `fleur_getBalance` returns the balance as a decimal string with `asset: BVRX`, `unit: base-unit`, and `amountEncoding: decimal-string`; no human-facing decimal precision has been finalized.
-- JSON-RPC method `fleur_nativeCoin` identifies the planned BVRX native asset; it explicitly marks the supply policy as not finalized and network status as development-only. This metadata is not evidence of a public launch or integrated gas settlement.
+- `fleur_getBalance` returns the balance as a decimal string with `asset: FLEUR`, `unit: base-unit`, and `amountEncoding: decimal-string`; no human-facing decimal precision has been finalized.
+- JSON-RPC method `fleur_nativeCoin` identifies the planned FLEUR native asset; it explicitly marks the supply policy as not finalized and network status as development-only. This metadata is not evidence of a public launch or integrated gas settlement.
 - Single-node HTTP JSON-RPC methods: `fleur_chainStatus`, `fleur_getBalance`,
   `fleur_submitTransaction`, `fleur_produceBlock` to construct and atomically seal a block from up to 1,024 signed transactions, `fleur_submitBlock` for validating an explicitly supplied block, and `fleur_getBlockByHeight` for persisted block lookup. `fleur_produceBlock` is a single-node development block-production API, not a mempool or distributed proposer.
 - Initial Ethereum metadata compatibility methods: `eth_chainId` (development chain ID defaults to decimal 61800 / `0xf168`; override with `FLEUR_CHAIN_ID`) and `eth_blockNumber`. These are a small RPC subset, not full Ethereum JSON-RPC compatibility.
