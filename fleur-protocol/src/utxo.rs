@@ -329,6 +329,64 @@ mod tests {
     }
 
     #[test]
+    fn rejects_malformed_signature_hex_without_mutating_state() {
+        let (key, previous, mut set) = fixture();
+        let mut tx = spend(&key, previous, 90, 10);
+        tx.inputs[0].signature = "not-hex".to_string();
+        let before = set.clone();
+        assert_eq!(set.apply_transaction(&tx), Err(UtxoError::InvalidHex));
+        assert_eq!(set, before);
+    }
+
+    #[test]
+    fn rejects_invalid_genesis_owner_and_zero_value() {
+        let outpoint = OutPoint {
+            transaction_id: [2; 32],
+            output_index: 0,
+        };
+        assert_eq!(
+            UtxoSet::from_genesis([(
+                outpoint.clone(),
+                TxOutput {
+                    value: 10,
+                    owner: "zz".to_string(),
+                },
+            )]),
+            Err(UtxoError::InvalidHex)
+        );
+        assert_eq!(
+            UtxoSet::from_genesis([(
+                outpoint,
+                TxOutput {
+                    value: 0,
+                    owner: hex_encode(&SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes()),
+                },
+            )]),
+            Err(UtxoError::ZeroValueOutput)
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_genesis_outpoints() {
+        let key = SigningKey::from_bytes(&[4; 32]);
+        let output = TxOutput {
+            value: 10,
+            owner: hex_encode(&key.verifying_key().to_bytes()),
+        };
+        let outpoint = OutPoint {
+            transaction_id: [5; 32],
+            output_index: 1,
+        };
+        assert_eq!(
+            UtxoSet::from_genesis([
+                (outpoint.clone(), output.clone()),
+                (outpoint, output),
+            ]),
+            Err(UtxoError::OutputAlreadyExists)
+        );
+    }
+
+    #[test]
     fn signed_spend_conserves_value_and_creates_new_output() {
         let (key, previous, mut set) = fixture();
         let tx = spend(&key, previous, 90, 10);
