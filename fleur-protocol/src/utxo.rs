@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn rejects_oversized_serialized_transaction() {
-        let (key, previous, mut set) = fixture();
+        let (key, previous, set) = fixture();
         let mut tx = spend(&key, previous, 90, 10);
         tx.inputs.resize(MAX_UTXO_INPUTS, tx.inputs[0].clone());
         tx.outputs.resize(MAX_UTXO_OUTPUTS, tx.outputs[0].clone());
