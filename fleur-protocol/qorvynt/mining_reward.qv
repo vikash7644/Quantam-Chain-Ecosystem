@@ -1,0 +1,45 @@
+# FLEUR PoW miner reward reference policy in QORVYNT Lang.
+# This independently checks the same cap/halving rules used by the Rust
+# experimental PoW chain. Rust remains authoritative until VM integration.
+
+define MAX_SUPPLY := 5000000000000000
+define HALVING_INTERVAL := 105120
+define INITIAL_SUBSIDY := 23782300000
+
+fn scheduled_subsidy(height) {
+    if height <= 0 {
+        return 0
+    }
+    define reward := INITIAL_SUBSIDY
+    define blocks_before_height := height - 1
+    repeat blocks_before_height >= HALVING_INTERVAL {
+        reward := reward / 2
+        blocks_before_height := blocks_before_height - HALVING_INTERVAL
+    }
+    return reward
+}
+
+fn miner_reward(height, already_issued, miner_address_valid) {
+    if not miner_address_valid {
+        return 0
+    }
+    if already_issued >= MAX_SUPPLY {
+        return 0
+    }
+    define remaining := MAX_SUPPLY - already_issued
+    return min(scheduled_subsidy(height), remaining)
+}
+
+# Valid miner receives the scheduled reward.
+show assert(miner_reward(1, 0, true) == INITIAL_SUBSIDY)
+show assert(miner_reward(105121, 0, true) == 11891150000)
+
+# The final reward is clipped to the exact remaining supply.
+show assert(miner_reward(1, MAX_SUPPLY - 7, true) == 7)
+
+# No reward after the cap, for an invalid miner, or at genesis height.
+show assert(miner_reward(1, MAX_SUPPLY, true) == 0)
+show assert(miner_reward(1, 0, false) == 0)
+show assert(miner_reward(0, 0, true) == 0)
+
+show "FLEUR QORVYNT mining reward policy checks passed"
