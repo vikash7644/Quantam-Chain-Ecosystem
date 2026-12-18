@@ -79,6 +79,47 @@ pub fn verify_pow_header(
     Ok(())
 }
 
+/// Calculate a Bitcoin-style bounded target retarget using unsigned 256-bit
+/// big-endian targets. Actual timespan is clamped to [¼, 4×] the target window.
+pub fn calculate_retarget(
+    previous_target: [u8; 32],
+    actual_timespan: u64,
+    target_timespan: u64,
+) -> Result<[u8; 32], PowError> {
+    if target_timespan == 0 {
+        return Err(PowError::InvalidRetargetTimespan);
+    }
+    let minimum = (target_timespan / 4).max(1);
+    let maximum = target_timespan.saturating_mul(4);
+    let bounded = actual_timespan.clamp(minimum, maximum);
+
+    let mut product = [0u8; 33];
+    let mut carry = 0u128;
+    for index in (0..32).rev() {
+        let value = u128::from(previous_target[index]) * u128::from(bounded) + carry;
+        product[index + 1] = value as u8;
+        carry = value >> 8;
+    }
+    product[0] = carry as u8;
+    if carry > 0xff {
+        return Ok([0xff; 32]);
+    }
+
+    let mut quotient = [0u8; 33];
+    let mut remainder = 0u128;
+    for index in 0..33 {
+        let value = remainder * 256 + u128::from(product[index]);
+        quotient[index] = (value / u128::from(target_timespan)) as u8;
+        remainder = value % u128::from(target_timespan);
+    }
+    if quotient[0] != 0 {
+        return Ok([0xff; 32]);
+    }
+    let mut result = [0u8; 32];
+    result.copy_from_slice(&quotient[1..]);
+    Ok(result)
+}
+
 /// Enforce median-time-past (MTP): a candidate timestamp must be strictly
 /// greater than the median timestamp of its preceding blocks. The caller
 /// supplies up to the protocol's configured history window in chain order.
@@ -107,6 +148,7 @@ pub enum PowError {
     InsufficientWork,
     MissingTimestampHistory,
     InvalidTimestamp,
+    InvalidRetargetTimespan,
 }
 
 #[cfg(test)]
@@ -213,6 +255,26 @@ mod tests {
         header.target = [0; 32];
         header.nonce = u64::MAX;
         assert_eq!(search_nonce(header, 2), None);
+    }
+
+    #[test]
+    fn retarget_scales_target_and_clamps_timespan() {
+        let target = [0x10; 32];
+        let faster = calculate_retarget(target, 300, 600).unwrap();
+        let slower = calculate_retarget(target, 1200, 600).unwrap();
+        assert!(faster < target);
+        assert!(slower > target);
+        assert_eq!(calculate_retarget(target, 6000, 600).unwrap(), slower);
+        assert_eq!(calculate_retarget(target, 1, 600).unwrap(), faster);
+    }
+
+    #[test]
+    fn retarget_rejects_zero_window_and_saturates_overflow() {
+        assert_eq!(
+            calculate_retarget([0x01; 32], 100, 0),
+            Err(PowError::InvalidRetargetTimespan)
+        );
+        assert_eq!(calculate_retarget([0xff; 32], 2400, 600), Ok([0xff; 32]));
     }
 
     #[test]
