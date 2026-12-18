@@ -67,7 +67,7 @@ pub fn verify_pow_header(
     expected_height: u64,
     expected_previous_hash: &[u8; 32],
 ) -> Result<(), PowError> {
-    if header.height != expected_height {
+    if header.height == 0 || header.height != expected_height {
         return Err(PowError::BadHeight);
     }
     if &header.previous_hash != expected_previous_hash {
@@ -163,7 +163,7 @@ mod tests {
         zero_height.height = 0;
         assert_eq!(
             verify_pow_header(&zero_height, 0, &[7; 32]),
-            Err(PowError::InsufficientWork)
+            Err(PowError::BadHeight)
         );
     }
 
