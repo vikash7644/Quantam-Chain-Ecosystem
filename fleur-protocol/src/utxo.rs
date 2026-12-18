@@ -55,6 +55,21 @@ impl UtxoTransaction {
         if self.outputs.len() > MAX_UTXO_OUTPUTS {
             return Err(UtxoError::TooManyOutputs);
         }
+        // Bound attacker-controlled hex strings before allocating the JSON
+        // serialization used for the aggregate transaction-size check.
+        for input in &self.inputs {
+            if input.public_key.len() != 64 {
+                return Err(UtxoError::InvalidPublicKey);
+            }
+            if input.signature.len() != 128 {
+                return Err(UtxoError::InvalidSignature);
+            }
+        }
+        for output in &self.outputs {
+            if output.owner.len() != 64 {
+                return Err(UtxoError::InvalidPublicKey);
+            }
+        }
         let encoded = serde_json::to_vec(self).map_err(|_| UtxoError::Encoding)?;
         if encoded.len() > MAX_UTXO_TRANSACTION_BYTES {
             return Err(UtxoError::TransactionTooLarge);
@@ -326,6 +341,25 @@ mod tests {
         };
         tx.sign_all_inputs(std::slice::from_ref(key)).unwrap();
         tx
+    }
+
+    #[test]
+    fn rejects_wrong_length_public_key_and_signature_before_serialization() {
+        let (key, previous, mut set) = fixture();
+        let mut bad_key = spend(&key, previous.clone(), 90, 10);
+        bad_key.inputs[0].public_key = "ab".to_string();
+        assert_eq!(
+            set.apply_transaction(&bad_key),
+            Err(UtxoError::InvalidPublicKey)
+        );
+
+        let mut bad_signature = spend(&key, previous, 90, 10);
+        bad_signature.inputs[0].signature = "ab".to_string();
+        assert_eq!(
+            set.apply_transaction(&bad_signature),
+            Err(UtxoError::InvalidSignature)
+        );
+        assert_eq!(set.len(), 1);
     }
 
     #[test]
