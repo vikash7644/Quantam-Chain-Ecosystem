@@ -100,6 +100,34 @@ curl -s http://127.0.0.1:8545/rpc \
 
 The persistent method appends the deployment/call command to the EVM JSONL journal and replays the command history on subsequent requests and restarts. The journal is still separate from chain blocks and ledger transactions; reported gas is diagnostic only and is not charged. The older `fleur_evmSandboxDeployAndCall` method remains available for isolated, stateless testing.
 
+### Experimental PoW node/miner CLI
+
+A separate `fleur-pow-node` binary now opens and replays the PoW journal. It has
+two local commands:
+
+```sh
+cargo run --release --bin fleur-pow-node -- status
+cargo run --release --bin fleur-pow-node -- mine
+```
+
+Required configuration (the same values must be reused every time this journal
+is opened):
+
+- `FLEUR_POW_GENESIS_HASH`: 64 hex characters.
+- `FLEUR_POW_INITIAL_TARGET`: 64 hex characters, big-endian target.
+- `FLEUR_POW_GENESIS_TIMESTAMP`: fixed Unix timestamp in seconds.
+- `FLEUR_MINER_ADDRESS`: required only for `mine`; receives the block subsidy.
+- `FLEUR_POW_MAX_ATTEMPTS`: bounded nonce attempts (default 1,000,000).
+- `FLEUR_POW_JOURNAL`: PoW journal path (default `./data/fleur-pow-chain.jsonl`).
+
+For a disposable smoke test only, an all-`ff` target makes a solution immediate.
+That target provides effectively no mining difficulty and is **not suitable for
+a public network or any value-bearing testnet**. Use a fresh journal and a
+genesis timestamp safely earlier than the machine clock. This CLI currently
+mines empty-transaction blocks only; it is not connected to a mempool, remote
+RPC, peer network, or hardware miner. It is a local development harness, not a
+launched network.
+
 ## Ten-day sprint target
 
 1. Protocol rules and clean bootstrap.
