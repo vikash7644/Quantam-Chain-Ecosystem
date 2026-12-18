@@ -93,30 +93,31 @@ pub fn calculate_retarget(
     let maximum = target_timespan.saturating_mul(4);
     let bounded = actual_timespan.clamp(minimum, maximum);
 
-    let mut product = [0u8; 33];
+    let mut product = [0u8; 40];
     let mut carry = 0u128;
     for index in (0..32).rev() {
         let value = u128::from(previous_target[index]) * u128::from(bounded) + carry;
-        product[index + 1] = value as u8;
+        product[index + 8] = value as u8;
         carry = value >> 8;
     }
-    product[0] = carry as u8;
-    if carry > 0xff {
-        return Ok([0xff; 32]);
+    for index in (0..8).rev() {
+        product[index] = carry as u8;
+        carry >>= 8;
     }
+    debug_assert_eq!(carry, 0);
 
-    let mut quotient = [0u8; 33];
+    let mut quotient = [0u8; 40];
     let mut remainder = 0u128;
-    for index in 0..33 {
+    for index in 0..40 {
         let value = remainder * 256 + u128::from(product[index]);
         quotient[index] = (value / u128::from(target_timespan)) as u8;
         remainder = value % u128::from(target_timespan);
     }
-    if quotient[0] != 0 {
+    if quotient[..8].iter().any(|byte| *byte != 0) {
         return Ok([0xff; 32]);
     }
     let mut result = [0u8; 32];
-    result.copy_from_slice(&quotient[1..]);
+    result.copy_from_slice(&quotient[8..]);
     Ok(result)
 }
 
