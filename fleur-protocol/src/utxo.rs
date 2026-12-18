@@ -471,10 +471,7 @@ mod tests {
         let mut tx = spend(&key, previous, 90, 10);
         tx.inputs.resize(MAX_UTXO_INPUTS, tx.inputs[0].clone());
         tx.outputs.resize(MAX_UTXO_OUTPUTS, tx.outputs[0].clone());
-        assert_eq!(
-            tx.validate_limits(),
-            Err(UtxoError::TransactionTooLarge)
-        );
+        assert_eq!(tx.validate_limits(), Err(UtxoError::TransactionTooLarge));
         assert_eq!(set.len(), 1);
     }
 
