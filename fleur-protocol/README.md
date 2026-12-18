@@ -25,6 +25,9 @@ but it does not share state with the persistent ledger.
   `fleur_submitTransaction`, `fleur_produceBlock` to construct and atomically seal a block from up to 1,024 signed transactions, `fleur_submitBlock` for validating an explicitly supplied block, and `fleur_getBlockByHeight` for persisted block lookup. `fleur_produceBlock` is a single-node development block-production API, not a mempool or distributed proposer.
 - Initial Ethereum metadata compatibility methods: `eth_chainId` (development chain ID defaults to decimal 61800 / `0xf168`; override with `FLEUR_CHAIN_ID`) and `eth_blockNumber`. These are a small RPC subset, not full Ethereum JSON-RPC compatibility.
 - A pinned REVM 43.0.3 execution sandbox plus a replayable EVM command journal. `fleur_evmPersistentDeployAndCall` deploys bytecode and calls it; `fleur_evmPersistentCall` replays the journal and calls an existing contract address.
+- Experimental PoW path: validates configured-target proof-of-work, parent/height linkage and miner-bound transaction commitments; applies the scheduled, 50-million-FLEUR-capped subsidy atomically with signed transfers.
+- `PersistentPowChain` appends validated PoW blocks to a JSONL journal and revalidates them on restart; tests cover reward replay and ensuring rejected blocks are not appended.
+- Executable QORVYNT `.qv` reference policies for issuance, transaction checks, PoW header policy and miner rewards run in GitHub Actions. Rust remains the authoritative implementation; QORVYNT policies are not yet called by canonical node state transitions.
 - GitHub Actions checks for formatting, tests, and a release build.
 
 ## Not public-testnet ready
@@ -110,4 +113,4 @@ The persistent method appends the deployment/call command to the EVM JSONL journ
 9. End-to-end testnet scripts and explorer-facing APIs.
 10. CI evidence, operational docs, and limitations report.
 
-Transfer fees are currently burned rather than paid to validators. The proposed 50-million-FLEUR subsidy schedule is isolated in `src/economics.rs`, but it is not yet enforced by canonical block validation and must not be treated as active consensus. The sprint target is a testnet prototype, not a security-audited mainnet.
+Transfer fees are currently burned rather than paid to validators. The experimental `PowBlockchain`/`PersistentPowChain` path now enforces the proposed 50-million-FLEUR capped subsidy and persists/replays PoW blocks, but it is separate from the canonical RPC `Blockchain`/`PersistentChain` path. The node's canonical RPC path therefore does not yet enforce PoW or mining rewards. There is still no distributed consensus, peer-to-peer networking, difficulty retargeting, timestamp validation, or authorized-miner device registry. The sprint target is a testnet prototype, not a security-audited mainnet.
