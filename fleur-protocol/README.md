@@ -1,7 +1,10 @@
 # Fleur Network — independent protocol
 
 Fleur Network is an independent blockchain protocol project. It is not a
-Solana fork and shares no source files with Zenvora Lang. The selected smart
+Solana fork and shares no source files with Zenvora Lang. The current product
+direction is a 50-million-FLEUR Proof-of-Work network with a two-year halving
+and company-authorized mining devices; see [FLEUR_POW_DESIGN.md](FLEUR_POW_DESIGN.md).
+The issuance schedule is provisional code and is not yet connected to consensus. The selected smart
 contract target is Solidity/EVM only. A REVM-backed sandbox method is exposed over RPC,
 but it does not share state with the persistent ledger.
 
@@ -107,4 +110,4 @@ The persistent method appends the deployment/call command to the EVM JSONL journ
 9. End-to-end testnet scripts and explorer-facing APIs.
 10. CI evidence, operational docs, and limitations report.
 
-Transfer fees are currently burned rather than paid to validators, and no fixed maximum supply cap has been finalized. The sprint target is a testnet prototype, not a security-audited mainnet.
+Transfer fees are currently burned rather than paid to validators. The proposed 50-million-FLEUR subsidy schedule is isolated in `src/economics.rs`, but it is not yet enforced by canonical block validation and must not be treated as active consensus. The sprint target is a testnet prototype, not a security-audited mainnet.
