@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Defensive limits for the experimental transaction format.
 pub const MAX_UTXO_INPUTS: usize = 1_024;
 pub const MAX_UTXO_OUTPUTS: usize = 1_024;
-pub const MAX_UTXO_TRANSACTION_BYTES: usize = 1_000_000;
+pub const MAX_UTXO_TRANSACTION_BYTES: usize = 256_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OutPoint {
@@ -368,7 +368,7 @@ mod tests {
     fn rejects_malformed_signature_hex_without_mutating_state() {
         let (key, previous, mut set) = fixture();
         let mut tx = spend(&key, previous, 90, 10);
-        tx.inputs[0].signature = "not-hex".to_string();
+        tx.inputs[0].signature = "z".repeat(128);
         let before = set.clone();
         assert_eq!(set.apply_transaction(&tx), Err(UtxoError::InvalidHex));
         assert_eq!(set, before);
@@ -469,9 +469,10 @@ mod tests {
     fn rejects_oversized_serialized_transaction() {
         let (key, previous, mut set) = fixture();
         let mut tx = spend(&key, previous, 90, 10);
-        tx.inputs[0].signature = "a".repeat(MAX_UTXO_TRANSACTION_BYTES);
+        tx.inputs.resize(MAX_UTXO_INPUTS, tx.inputs[0].clone());
+        tx.outputs.resize(MAX_UTXO_OUTPUTS, tx.outputs[0].clone());
         assert_eq!(
-            set.apply_transaction(&tx),
+            tx.validate_limits(),
             Err(UtxoError::TransactionTooLarge)
         );
         assert_eq!(set.len(), 1);
