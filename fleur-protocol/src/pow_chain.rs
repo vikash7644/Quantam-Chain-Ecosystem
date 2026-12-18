@@ -9,13 +9,15 @@ use crate::pow::{verify_pow_header, PowError, PowHeader};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowBlock {
     pub header: PowHeader,
+    /// Address receiving the consensus block subsidy; included in the root commitment.
+    pub miner: String,
     pub transactions: Vec<SignedTransaction>,
 }
 
 impl PowBlock {
     /// Root commitment for the ordered, signed transaction list.
     pub fn transactions_root(&self) -> Result<[u8; 32], PowChainError> {
-        let bytes = serde_json::to_vec(&self.transactions)
+        let bytes = serde_json::to_vec(&(&self.miner, &self.transactions))
             .map_err(|error| PowChainError::Encoding(error.to_string()))?;
         Ok(Sha256::digest(bytes).into())
     }
@@ -64,12 +66,19 @@ impl PowBlockchain {
             return Err(PowChainError::TransactionsRootMismatch);
         }
 
+        if block.miner.trim().is_empty() {
+            return Err(PowChainError::InvalidMinerAddress);
+        }
+
         let mut next_ledger = self.ledger.clone();
         for transaction in &block.transactions {
             next_ledger
                 .apply_signed_transfer(transaction)
                 .map_err(PowChainError::InvalidTransaction)?;
         }
+        let subsidy = next_ledger
+            .issue_block_subsidy(&block.miner, expected_height)
+            .map_err(PowChainError::InvalidTransaction)?;
 
         let next_hash = block.header.pow_hash();
         self.ledger = next_ledger;
@@ -85,6 +94,7 @@ pub enum PowChainError {
     InvalidProofOfWork(PowError),
     TransactionsRootMismatch,
     UnexpectedTarget,
+    InvalidMinerAddress,
     InvalidTransaction(ProtocolError),
     Encoding(String),
 }
@@ -95,7 +105,8 @@ mod tests {
 
     fn candidate(genesis: [u8; 32]) -> PowBlock {
         let transactions = Vec::new();
-        let bytes = serde_json::to_vec(&transactions).unwrap();
+        let miner = "flr_test_miner".to_string();
+        let bytes = serde_json::to_vec(&(&miner, &transactions)).unwrap();
         let root: [u8; 32] = Sha256::digest(bytes).into();
         PowBlock {
             header: PowHeader {
@@ -106,6 +117,7 @@ mod tests {
                 target: [0xff; 32],
                 nonce: 0,
             },
+            miner,
             transactions,
         }
     }
@@ -120,6 +132,15 @@ mod tests {
         assert_eq!(chain.apply_block(&block), Ok(expected_hash));
         assert_eq!(chain.tip_height, 1);
         assert_eq!(chain.tip_hash, expected_hash);
+        assert_eq!(
+            chain.ledger.balance("flr_test_miner"),
+            crate::economics::INITIAL_SUBSIDY_BASE_UNITS
+        );
+        assert_eq!(
+            chain.ledger.issued_supply,
+            crate::economics::INITIAL_SUBSIDY_BASE_UNITS
+        );
+        assert!(chain.ledger.supply_invariant_holds());
     }
 
     #[test]
@@ -166,6 +187,67 @@ mod tests {
             Err(PowChainError::TransactionsRootMismatch)
         );
         assert_eq!(chain, before);
+    }
+
+    
+    #[test]
+    fn pow_chain_caps_reward_at_remaining_supply() {
+        let genesis = [3; 32];
+        let remaining = 7;
+        let state = LedgerState::with_genesis([(
+            "genesis_holder".into(),
+            crate::economics::MAX_SUPPLY_BASE_UNITS - remaining,
+        )]);
+        let mut chain = PowBlockchain::new(state, genesis, [0xff; 32]);
+        let block = candidate(genesis);
+
+        chain.apply_block(&block).unwrap();
+
+        assert_eq!(chain.ledger.balance("flr_test_miner"), remaining);
+        assert_eq!(chain.ledger.issued_supply, crate::economics::MAX_SUPPLY_BASE_UNITS);
+        assert!(chain.ledger.supply_invariant_holds());
+    }
+
+    #[test]
+    fn pow_chain_stops_issuing_after_supply_cap() {
+        let genesis = [3; 32];
+        let state = LedgerState::with_genesis([(
+            "genesis_holder".into(),
+            crate::economics::MAX_SUPPLY_BASE_UNITS,
+        )]);
+        let mut chain = PowBlockchain::new(state, genesis, [0xff; 32]);
+        let block = candidate(genesis);
+
+        chain.apply_block(&block).unwrap();
+
+        assert_eq!(chain.ledger.balance("flr_test_miner"), 0);
+        assert_eq!(chain.ledger.issued_supply, crate::economics::MAX_SUPPLY_BASE_UNITS);
+        assert!(chain.ledger.supply_invariant_holds());
+    }
+
+    #[test]
+    fn pow_chain_rejects_empty_miner_without_mutation() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let mut block = candidate(genesis);
+        block.miner = "  ".into();
+        let bytes = serde_json::to_vec(&(&block.miner, &block.transactions)).unwrap();
+        block.header.transactions_root = Sha256::digest(bytes).into();
+        let before = chain.clone();
+
+        assert_eq!(chain.apply_block(&block), Err(PowChainError::InvalidMinerAddress));
+        assert_eq!(chain, before);
+    }
+
+    #[test]
+    fn transaction_commitment_binds_miner_address() {
+        let genesis = [3; 32];
+        let block = candidate(genesis);
+        let original_root = block.transactions_root().unwrap();
+        let mut changed_miner = block;
+        changed_miner.miner = "flr_other_miner".into();
+
+        assert_ne!(changed_miner.transactions_root().unwrap(), original_root);
     }
 
     #[test]
