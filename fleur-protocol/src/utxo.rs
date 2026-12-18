@@ -1,0 +1,289 @@
+//! Experimental Bitcoin-style UTXO state transition module.
+//!
+//! This module is deliberately separate from the account-balance ledger and
+//! is not yet wired into canonical block validation or mining rewards.
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OutPoint {
+    pub transaction_id: [u8; 32],
+    pub output_index: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TxInput {
+    pub previous_output: OutPoint,
+    /// Hex-encoded Ed25519 public key controlling the referenced output.
+    pub public_key: String,
+    /// Hex-encoded Ed25519 signature over the transaction's unsigned payload.
+    pub signature: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TxOutput {
+    pub value: u128,
+    /// Hex-encoded Ed25519 public key that may spend this output.
+    pub owner: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UtxoTransaction {
+    pub inputs: Vec<TxInput>,
+    pub outputs: Vec<TxOutput>,
+    pub fee: u128,
+}
+
+#[derive(Serialize)]
+struct UnsignedInput<'a> {
+    previous_output: &'a OutPoint,
+    public_key: &'a str,
+}
+
+impl UtxoTransaction {
+    /// Canonical signing payload excludes signatures to avoid circular signing.
+    pub fn signing_bytes(&self) -> Result<Vec<u8>, UtxoError> {
+        let inputs: Vec<_> = self.inputs.iter().map(|input| UnsignedInput {
+            previous_output: &input.previous_output,
+            public_key: &input.public_key,
+        }).collect();
+        serde_json::to_vec(&(inputs, &self.outputs, self.fee))
+            .map_err(|_| UtxoError::Encoding)
+    }
+
+    /// Transaction ID commits to the complete signed transaction.
+    pub fn transaction_id(&self) -> Result<[u8; 32], UtxoError> {
+        let bytes = serde_json::to_vec(self).map_err(|_| UtxoError::Encoding)?;
+        Ok(Sha256::digest(bytes).into())
+    }
+
+    pub fn sign_all_inputs(&mut self, keys: &[SigningKey]) -> Result<(), UtxoError> {
+        if keys.len() != self.inputs.len() {
+            return Err(UtxoError::InputKeyCountMismatch);
+        }
+        for (input, key) in self.inputs.iter_mut().zip(keys) {
+            let public_key = hex_encode(&key.verifying_key().to_bytes());
+            if input.public_key != public_key {
+                return Err(UtxoError::SignerDoesNotControlInput);
+            }
+            input.signature.clear();
+        }
+        let payload = self.signing_bytes()?;
+        for (input, key) in self.inputs.iter_mut().zip(keys) {
+            input.signature = hex_encode(&key.sign(&payload).to_bytes());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UtxoSet {
+    outputs: BTreeMap<OutPoint, TxOutput>,
+}
+
+impl UtxoSet {
+    pub fn new() -> Self { Self::default() }
+
+    /// Insert a trusted genesis/test fixture output. Consensus code must restrict
+    /// this operation to genesis or validated coinbase issuance.
+    pub fn insert_genesis_output(&mut self, outpoint: OutPoint, output: TxOutput) -> Result<(), UtxoError> {
+        validate_output(&output)?;
+        if self.outputs.contains_key(&outpoint) {
+            return Err(UtxoError::OutputAlreadyExists);
+        }
+        self.outputs.insert(outpoint, output);
+        Ok(())
+    }
+
+    pub fn get(&self, outpoint: &OutPoint) -> Option<&TxOutput> {
+        self.outputs.get(outpoint)
+    }
+
+    pub fn len(&self) -> usize { self.outputs.len() }
+    pub fn is_empty(&self) -> bool { self.outputs.is_empty() }
+
+    /// Verify signatures, reject duplicate/spent inputs, enforce exact value
+    /// conservation (outputs + fee = inputs), then commit atomically.
+    pub fn apply_transaction(&mut self, tx: &UtxoTransaction) -> Result<[u8; 32], UtxoError> {
+        if tx.inputs.is_empty() { return Err(UtxoError::NoInputs); }
+        if tx.outputs.is_empty() { return Err(UtxoError::NoOutputs); }
+        let mut seen = BTreeSet::new();
+        let mut input_total = 0u128;
+        let payload = tx.signing_bytes()?;
+
+        for input in &tx.inputs {
+            if !seen.insert(input.previous_output.clone()) {
+                return Err(UtxoError::DuplicateInput);
+            }
+            let previous = self.outputs.get(&input.previous_output)
+                .ok_or(UtxoError::MissingOrSpentOutput)?;
+            if previous.owner != input.public_key {
+                return Err(UtxoError::SignerDoesNotControlInput);
+            }
+            verify_input_signature(input, &payload)?;
+            input_total = input_total.checked_add(previous.value).ok_or(UtxoError::ValueOverflow)?;
+        }
+
+        let mut output_total = 0u128;
+        for output in &tx.outputs {
+            validate_output(output)?;
+            output_total = output_total.checked_add(output.value).ok_or(UtxoError::ValueOverflow)?;
+        }
+        let required = output_total.checked_add(tx.fee).ok_or(UtxoError::ValueOverflow)?;
+        if required > input_total { return Err(UtxoError::InsufficientInputValue); }
+
+        let txid = tx.transaction_id()?;
+        let mut next = self.clone();
+        for input in &tx.inputs { next.outputs.remove(&input.previous_output); }
+        for (index, output) in tx.outputs.iter().enumerate() {
+            let output_index = u32::try_from(index).map_err(|_| UtxoError::TooManyOutputs)?;
+            let outpoint = OutPoint { transaction_id: txid, output_index };
+            if next.outputs.insert(outpoint, output.clone()).is_some() {
+                return Err(UtxoError::OutputAlreadyExists);
+            }
+        }
+        *self = next;
+        Ok(txid)
+    }
+}
+
+fn verify_input_signature(input: &TxInput, payload: &[u8]) -> Result<(), UtxoError> {
+    let public_bytes = hex_decode(&input.public_key)?;
+    let public_array: [u8; 32] = public_bytes.try_into().map_err(|_| UtxoError::InvalidPublicKey)?;
+    let key = VerifyingKey::from_bytes(&public_array).map_err(|_| UtxoError::InvalidPublicKey)?;
+    let signature_bytes = hex_decode(&input.signature)?;
+    let signature = Signature::from_slice(&signature_bytes).map_err(|_| UtxoError::InvalidSignature)?;
+    key.verify(payload, &signature).map_err(|_| UtxoError::InvalidSignature)
+}
+
+fn validate_output(output: &TxOutput) -> Result<(), UtxoError> {
+    if output.value == 0 { return Err(UtxoError::ZeroValueOutput); }
+    let bytes = hex_decode(&output.owner)?;
+    let public_array: [u8; 32] = bytes.try_into().map_err(|_| UtxoError::InvalidPublicKey)?;
+    VerifyingKey::from_bytes(&public_array).map_err(|_| UtxoError::InvalidPublicKey)?;
+    Ok(())
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes { out.push(HEX[(byte >> 4) as usize] as char); out.push(HEX[(byte & 15) as usize] as char); }
+    out
+}
+
+fn hex_decode(value: &str) -> Result<Vec<u8>, UtxoError> {
+    if value.len() % 2 != 0 { return Err(UtxoError::InvalidHex); }
+    value.as_bytes().chunks_exact(2).map(|pair| {
+        let digit = |b: u8| match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        };
+        let high = digit(pair[0]).ok_or(UtxoError::InvalidHex)?;
+        let low = digit(pair[1]).ok_or(UtxoError::InvalidHex)?;
+        Ok((high << 4) | low)
+    }).collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UtxoError {
+    Encoding,
+    InvalidHex,
+    InvalidPublicKey,
+    InvalidSignature,
+    InputKeyCountMismatch,
+    SignerDoesNotControlInput,
+    NoInputs,
+    NoOutputs,
+    DuplicateInput,
+    MissingOrSpentOutput,
+    ZeroValueOutput,
+    ValueOverflow,
+    InsufficientInputValue,
+    TooManyOutputs,
+    OutputAlreadyExists,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (SigningKey, OutPoint, UtxoSet) {
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let owner = hex_encode(&key.verifying_key().to_bytes());
+        let outpoint = OutPoint { transaction_id: [1; 32], output_index: 0 };
+        let mut set = UtxoSet::new();
+        set.insert_genesis_output(outpoint.clone(), TxOutput { value: 100, owner }).unwrap();
+        (key, outpoint, set)
+    }
+
+    fn spend(key: &SigningKey, outpoint: OutPoint, value: u128, fee: u128) -> UtxoTransaction {
+        let owner = hex_encode(&key.verifying_key().to_bytes());
+        let mut tx = UtxoTransaction {
+            inputs: vec![TxInput { previous_output: outpoint, public_key: owner.clone(), signature: String::new() }],
+            outputs: vec![TxOutput { value, owner }],
+            fee,
+        };
+        tx.sign_all_inputs(std::slice::from_ref(key)).unwrap();
+        tx
+    }
+
+    #[test]
+    fn signed_spend_conserves_value_and_creates_new_output() {
+        let (key, previous, mut set) = fixture();
+        let tx = spend(&key, previous, 90, 10);
+        let txid = set.apply_transaction(&tx).unwrap();
+        assert_eq!(set.len(), 1);
+        assert!(set.get(&OutPoint { transaction_id: [1; 32], output_index: 0 }).is_none());
+        assert_eq!(set.get(&OutPoint { transaction_id: txid, output_index: 0 }).unwrap().value, 90);
+    }
+
+    #[test]
+    fn rejects_double_spend_without_mutating_state() {
+        let (key, previous, mut set) = fixture();
+        let tx = spend(&key, previous, 90, 10);
+        set.apply_transaction(&tx).unwrap();
+        let before = set.clone();
+        assert_eq!(set.apply_transaction(&tx), Err(UtxoError::MissingOrSpentOutput));
+        assert_eq!(set, before);
+    }
+
+    #[test]
+    fn rejects_duplicate_input_without_mutating_state() {
+        let (key, previous, mut set) = fixture();
+        let mut tx = spend(&key, previous, 90, 10);
+        tx.inputs.push(tx.inputs[0].clone());
+        tx.sign_all_inputs(&[key.clone(), key]).unwrap();
+        let before = set.clone();
+        assert_eq!(set.apply_transaction(&tx), Err(UtxoError::DuplicateInput));
+        assert_eq!(set, before);
+    }
+
+    #[test]
+    fn rejects_value_creation_and_bad_signatures() {
+        let (key, previous, mut set) = fixture();
+        let mut inflation = spend(&key, previous.clone(), 101, 0);
+        let before = set.clone();
+        assert_eq!(set.apply_transaction(&inflation), Err(UtxoError::InsufficientInputValue));
+        assert_eq!(set, before);
+        inflation = spend(&key, previous, 90, 10);
+        inflation.inputs[0].signature = hex_encode(&[0; 64]);
+        assert_eq!(set.apply_transaction(&inflation), Err(UtxoError::InvalidSignature));
+        assert_eq!(set, before);
+    }
+
+    #[test]
+    fn rejects_spending_with_a_different_key() {
+        let (key, previous, mut set) = fixture();
+        let other = SigningKey::from_bytes(&[8; 32]);
+        let mut tx = spend(&other, previous, 90, 10);
+        // Signatures are valid for the wrong key, but it does not own the UTXO.
+        tx.sign_all_inputs(std::slice::from_ref(&other)).unwrap();
+        assert_eq!(set.apply_transaction(&tx), Err(UtxoError::SignerDoesNotControlInput));
+        assert_eq!(set.len(), 1);
+        let _ = key;
+    }
+}
