@@ -88,7 +88,9 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
         miner,
         transactions,
     };
-    block.header.transactions_root = block.transactions_root()?;
+    block.header.transactions_root = block
+        .transactions_root()
+        .map_err(|error| format!("{error:?}"))?;
     let hash = chain
         .append_block(&block)
         .map_err(|error| format!("{error:?}"))?;
