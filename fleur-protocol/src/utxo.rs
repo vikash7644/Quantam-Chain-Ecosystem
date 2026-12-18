@@ -86,9 +86,15 @@ pub struct UtxoSet {
 impl UtxoSet {
     pub fn new() -> Self { Self::default() }
 
-    /// Insert a trusted genesis/test fixture output. Consensus code must restrict
-    /// this operation to genesis or validated coinbase issuance.
-    pub fn insert_genesis_output(&mut self, outpoint: OutPoint, output: TxOutput) -> Result<(), UtxoError> {
+    /// Construct an initial UTXO snapshot. Live consensus must call this only
+    /// while validating genesis; later issuance needs a dedicated coinbase path.
+    pub fn from_genesis(outputs: impl IntoIterator<Item = (OutPoint, TxOutput)>) -> Result<Self, UtxoError> {
+        let mut set = Self::new();
+        for (outpoint, output) in outputs { set.insert_genesis_output(outpoint, output)?; }
+        Ok(set)
+    }
+
+    fn insert_genesis_output(&mut self, outpoint: OutPoint, output: TxOutput) -> Result<(), UtxoError> {
         validate_output(&output)?;
         if self.outputs.contains_key(&outpoint) {
             return Err(UtxoError::OutputAlreadyExists);
@@ -133,6 +139,7 @@ impl UtxoSet {
         }
         let required = output_total.checked_add(tx.fee).ok_or(UtxoError::ValueOverflow)?;
         if required > input_total { return Err(UtxoError::InsufficientInputValue); }
+        if required < input_total { return Err(UtxoError::UnaccountedInputValue); }
 
         let txid = tx.transaction_id()?;
         let mut next = self.clone();
@@ -203,6 +210,7 @@ pub enum UtxoError {
     ZeroValueOutput,
     ValueOverflow,
     InsufficientInputValue,
+    UnaccountedInputValue,
     TooManyOutputs,
     OutputAlreadyExists,
 }
@@ -215,8 +223,7 @@ mod tests {
         let key = SigningKey::from_bytes(&[7; 32]);
         let owner = hex_encode(&key.verifying_key().to_bytes());
         let outpoint = OutPoint { transaction_id: [1; 32], output_index: 0 };
-        let mut set = UtxoSet::new();
-        set.insert_genesis_output(outpoint.clone(), TxOutput { value: 100, owner }).unwrap();
+        let set = UtxoSet::from_genesis([(outpoint.clone(), TxOutput { value: 100, owner })]).unwrap();
         (key, outpoint, set)
     }
 
@@ -259,6 +266,15 @@ mod tests {
         tx.sign_all_inputs(&[key.clone(), key]).unwrap();
         let before = set.clone();
         assert_eq!(set.apply_transaction(&tx), Err(UtxoError::DuplicateInput));
+        assert_eq!(set, before);
+    }
+
+    #[test]
+    fn rejects_unaccounted_input_value_instead_of_silently_burning_it() {
+        let (key, previous, mut set) = fixture();
+        let tx = spend(&key, previous, 90, 5);
+        let before = set.clone();
+        assert_eq!(set.apply_transaction(&tx), Err(UtxoError::UnaccountedInputValue));
         assert_eq!(set, before);
     }
 
