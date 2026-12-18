@@ -276,7 +276,12 @@ mod tests {
     #[test]
     fn pow_chain_accepts_valid_empty_block_and_advances_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let block = candidate(genesis);
         let expected_hash = block.header.pow_hash();
 
@@ -297,7 +302,12 @@ mod tests {
     #[test]
     fn pow_chain_rejects_insufficient_work_without_advancing_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0; 32],
+        );
         let mut block = candidate(genesis);
         block.header.target = [0; 32];
         let before = chain.clone();
@@ -314,7 +324,12 @@ mod tests {
     #[test]
     fn pow_chain_rejects_block_selected_easier_target_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0x7f; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0x7f; 32],
+        );
         let block = candidate(genesis);
         let before = chain.clone();
 
@@ -328,7 +343,12 @@ mod tests {
     #[test]
     fn pow_chain_rejects_wrong_transaction_root_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let mut block = candidate(genesis);
         block.header.transactions_root = [9; 32];
         let before = chain.clone();
@@ -348,7 +368,12 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS - remaining,
         )]);
-        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            state,
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
@@ -368,7 +393,12 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS,
         )]);
-        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            state,
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
@@ -384,7 +414,12 @@ mod tests {
     #[test]
     fn pow_chain_rejects_empty_miner_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let mut block = candidate(genesis);
         block.miner = "  ".into();
         let bytes = serde_json::to_vec(&(&block.miner, &block.transactions)).unwrap();
@@ -423,7 +458,13 @@ mod tests {
         let expected_hash = block.header.pow_hash();
         {
             let mut persistent =
-                PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32])
+                PersistentPowChain::open(
+                    &path,
+                    LedgerState::default(),
+                    genesis,
+                    TEST_GENESIS_TIMESTAMP,
+                    [0xff; 32],
+                )
                     .unwrap();
             assert_eq!(persistent.append_block(&block), Ok(expected_hash));
             assert_eq!(
@@ -433,7 +474,13 @@ mod tests {
         }
 
         let reopened =
-            PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]).unwrap();
+            PersistentPowChain::open(
+                    &path,
+                    LedgerState::default(),
+                    genesis,
+                    TEST_GENESIS_TIMESTAMP,
+                    [0xff; 32],
+                ).unwrap();
         assert_eq!(reopened.chain.tip_height, 1);
         assert_eq!(reopened.chain.retarget_start_timestamp, TEST_GENESIS_TIMESTAMP);
         assert_eq!(reopened.chain.tip_hash, expected_hash);
@@ -455,7 +502,13 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         let mut persistent =
-            PersistentPowChain::open(&path, LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]).unwrap();
+            PersistentPowChain::open(
+                    &path,
+                    LedgerState::default(),
+                    genesis,
+                    TEST_GENESIS_TIMESTAMP,
+                    [0xff; 32],
+                ).unwrap();
         let mut invalid = candidate(genesis);
         invalid.header.transactions_root = [0x55; 32];
 
@@ -526,7 +579,12 @@ mod tests {
     #[test]
     fn pow_chain_enforces_median_time_past_after_first_block() {
         let genesis = [6; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let first = candidate(genesis);
         chain.apply_block(&first).unwrap();
 
@@ -551,7 +609,12 @@ mod tests {
     #[test]
     fn pow_chain_rejects_wrong_parent_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
+        let mut chain = PowBlockchain::new(
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        );
         let block = candidate([4; 32]);
         let before = chain.clone();
 
