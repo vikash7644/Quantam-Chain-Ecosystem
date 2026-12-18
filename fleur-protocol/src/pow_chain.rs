@@ -470,7 +470,9 @@ mod tests {
         }
 
         assert_eq!(chain.tip_height, DIFFICULTY_ADJUSTMENT_INTERVAL);
-        assert_eq!(chain.expected_target, [0x3f; 32]);
+        let mut expected_target = [0xff; 32];
+        expected_target[0] = 0x3f;
+        assert_eq!(chain.expected_target, expected_target);
         assert_eq!(
             chain.timestamp_history.len(),
             DIFFICULTY_ADJUSTMENT_INTERVAL as usize
