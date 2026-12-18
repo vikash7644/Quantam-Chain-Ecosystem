@@ -77,3 +77,82 @@ pub enum PowChainError {
     InvalidTransaction(ProtocolError),
     Encoding(String),
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(genesis: [u8; 32]) -> PowBlock {
+        let transactions = Vec::new();
+        let bytes = serde_json::to_vec(&transactions).unwrap();
+        let root: [u8; 32] = Sha256::digest(bytes).into();
+        PowBlock {
+            header: PowHeader {
+                height: 1,
+                previous_hash: genesis,
+                transactions_root: root,
+                timestamp: 1_800_000_000,
+                target: [0xff; 32],
+                nonce: 0,
+            },
+            transactions,
+        }
+    }
+
+    #[test]
+    fn pow_chain_accepts_valid_empty_block_and_advances_tip() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let block = candidate(genesis);
+        let expected_hash = block.header.pow_hash();
+
+        assert_eq!(chain.apply_block(&block), Ok(expected_hash));
+        assert_eq!(chain.tip_height, 1);
+        assert_eq!(chain.tip_hash, expected_hash);
+    }
+
+    #[test]
+    fn pow_chain_rejects_insufficient_work_without_advancing_tip() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut block = candidate(genesis);
+        block.header.target = [0; 32];
+        let before = chain.clone();
+
+        assert_eq!(
+            chain.apply_block(&block),
+            Err(PowChainError::InvalidProofOfWork(PowError::InsufficientWork))
+        );
+        assert_eq!(chain, before);
+    }
+
+    #[test]
+    fn pow_chain_rejects_wrong_transaction_root_without_mutation() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut block = candidate(genesis);
+        block.header.transactions_root = [9; 32];
+        let before = chain.clone();
+
+        assert_eq!(
+            chain.apply_block(&block),
+            Err(PowChainError::TransactionsRootMismatch)
+        );
+        assert_eq!(chain, before);
+    }
+
+    #[test]
+    fn pow_chain_rejects_wrong_parent_without_mutation() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let block = candidate([4; 32]);
+        let before = chain.clone();
+
+        assert_eq!(
+            chain.apply_block(&block),
+            Err(PowChainError::InvalidProofOfWork(PowError::BadParent))
+        );
+        assert_eq!(chain, before);
+    }
+}
