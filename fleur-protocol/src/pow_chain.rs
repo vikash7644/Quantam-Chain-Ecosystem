@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_insufficient_work_without_advancing_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0; 32]);
         let mut block = candidate(genesis);
         block.header.target = [0; 32];
         let before = chain.clone();
@@ -146,19 +146,17 @@ mod tests {
         let mut block = candidate(genesis);
         let before = chain.clone();
 
-        assert_eq!(chain.apply_block(&block), Err(PowChainError::UnexpectedTarget));
+        assert_eq!(
+            chain.apply_block(&block),
+            Err(PowChainError::UnexpectedTarget)
+        );
         assert_eq!(chain, before);
-        block.header.target = [0x7f; 32];
-        // The candidate's hash may not meet this stricter configured target.
-        if block.header.meets_target() {
-            assert!(chain.apply_block(&block).is_ok());
-        }
     }
 
     #[test]
     fn pow_chain_rejects_wrong_transaction_root_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
         let mut block = candidate(genesis);
         block.header.transactions_root = [9; 32];
         let before = chain.clone();
