@@ -1,12 +1,15 @@
 //! Minimal deterministic proof-of-work primitives for Fleur block headers.
 //!
-//! This module is not yet wired into Blockchain::apply_block. It deliberately
-//! keeps target validation separate until canonical consensus integration.
+//! Deterministic PoW primitives used by the experimental persistent PoW chain.
+//! The legacy Blockchain API remains separate until full network migration.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const HEADER_DOMAIN: &[u8] = b"FLEUR_POW_HEADER_V1";
+/// Retarget every 2,016 blocks (nominally fourteen days at ten minutes/block).
+pub const DIFFICULTY_ADJUSTMENT_INTERVAL: u64 = 2_016;
+pub const TARGET_TIMESPAN_SECONDS: u64 = DIFFICULTY_ADJUSTMENT_INTERVAL * 600;
 
 /// Fixed-width header fields make the hashed preimage unambiguous.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
