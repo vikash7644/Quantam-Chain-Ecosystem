@@ -377,13 +377,8 @@ mod tests {
             );
         }
 
-        let reopened = PersistentPowChain::open(
-            &path,
-            LedgerState::default(),
-            genesis,
-            [0xff; 32],
-        )
-        .unwrap();
+        let reopened =
+            PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32]).unwrap();
         assert_eq!(reopened.chain.tip_height, 1);
         assert_eq!(reopened.chain.tip_hash, expected_hash);
         assert_eq!(
@@ -403,13 +398,8 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
 
-        let mut persistent = PersistentPowChain::open(
-            &path,
-            LedgerState::default(),
-            genesis,
-            [0xff; 32],
-        )
-        .unwrap();
+        let mut persistent =
+            PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32]).unwrap();
         let mut invalid = candidate(genesis);
         invalid.header.transactions_root = [0x55; 32];
 
