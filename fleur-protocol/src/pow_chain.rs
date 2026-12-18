@@ -76,7 +76,7 @@ impl PowBlockchain {
                 .apply_signed_transfer(transaction)
                 .map_err(PowChainError::InvalidTransaction)?;
         }
-        let subsidy = next_ledger
+        let _subsidy = next_ledger
             .issue_block_subsidy(&block.miner, expected_height)
             .map_err(PowChainError::InvalidTransaction)?;
 
