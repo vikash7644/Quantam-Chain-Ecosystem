@@ -66,11 +66,13 @@ impl UtxoTransaction {
         if keys.len() != self.inputs.len() {
             return Err(UtxoError::InputKeyCountMismatch);
         }
-        for (input, key) in self.inputs.iter_mut().zip(keys) {
+        for (input, key) in self.inputs.iter().zip(keys) {
             let public_key = hex_encode(&key.verifying_key().to_bytes());
             if input.public_key != public_key {
                 return Err(UtxoError::SignerDoesNotControlInput);
             }
+        }
+        for input in &mut self.inputs {
             input.signature.clear();
         }
         let payload = self.signing_bytes()?;
