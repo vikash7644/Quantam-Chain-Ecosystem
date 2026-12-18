@@ -368,12 +368,7 @@ mod tests {
             "genesis_holder".into(),
             crate::economics::MAX_SUPPLY_BASE_UNITS - remaining,
         )]);
-        let mut chain = PowBlockchain::new(
-            state,
-            genesis,
-            TEST_GENESIS_TIMESTAMP,
-            [0xff; 32],
-        );
+        let mut chain = PowBlockchain::new(state, genesis, TEST_GENESIS_TIMESTAMP, [0xff; 32]);
         let block = candidate(genesis);
 
         chain.apply_block(&block).unwrap();
@@ -457,15 +452,14 @@ mod tests {
         let block = candidate(genesis);
         let expected_hash = block.header.pow_hash();
         {
-            let mut persistent =
-                PersistentPowChain::open(
-                    &path,
-                    LedgerState::default(),
-                    genesis,
-                    TEST_GENESIS_TIMESTAMP,
-                    [0xff; 32],
-                )
-                    .unwrap();
+            let mut persistent = PersistentPowChain::open(
+                &path,
+                LedgerState::default(),
+                genesis,
+                TEST_GENESIS_TIMESTAMP,
+                [0xff; 32],
+            )
+            .unwrap();
             assert_eq!(persistent.append_block(&block), Ok(expected_hash));
             assert_eq!(
                 persistent.chain.ledger.balance("flr_test_miner"),
@@ -473,14 +467,14 @@ mod tests {
             );
         }
 
-        let reopened =
-            PersistentPowChain::open(
-                    &path,
-                    LedgerState::default(),
-                    genesis,
-                    TEST_GENESIS_TIMESTAMP,
-                    [0xff; 32],
-                ).unwrap();
+        let reopened = PersistentPowChain::open(
+            &path,
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        )
+        .unwrap();
         assert_eq!(reopened.chain.tip_height, 1);
         assert_eq!(reopened.chain.retarget_start_timestamp, TEST_GENESIS_TIMESTAMP);
         assert_eq!(reopened.chain.tip_hash, expected_hash);
@@ -501,14 +495,14 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
 
-        let mut persistent =
-            PersistentPowChain::open(
-                    &path,
-                    LedgerState::default(),
-                    genesis,
-                    TEST_GENESIS_TIMESTAMP,
-                    [0xff; 32],
-                ).unwrap();
+        let mut persistent = PersistentPowChain::open(
+            &path,
+            LedgerState::default(),
+            genesis,
+            TEST_GENESIS_TIMESTAMP,
+            [0xff; 32],
+        )
+        .unwrap();
         let mut invalid = candidate(genesis);
         invalid.header.transactions_root = [0x55; 32];
 
