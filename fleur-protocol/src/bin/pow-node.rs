@@ -44,7 +44,7 @@ fn open_chain() -> Result<PersistentPowChain, Box<dyn Error>> {
         .unwrap_or_else(|| PathBuf::from("./data/fleur-pow-chain.jsonl"));
     Ok(PersistentPowChain::open(
         journal, LedgerState::default(), genesis_hash, genesis_timestamp, initial_target,
-    )?)
+    ).map_err(|error| format!("{error:?}"))?)
 }
 
 fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> {
@@ -67,7 +67,7 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
         return Err(format!("no valid nonce found within {attempts} attempts").into());
     };
     let block = PowBlock { header, miner, transactions };
-    let hash = chain.append_block(&block)?;
+    let hash = chain.append_block(&block).map_err(|error| format!("{error:?}"))?;
     println!("Mined and persisted PoW block");
     println!("height: {}", chain.chain.tip_height);
     println!("hash: {}", hex(&hash));
