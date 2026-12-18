@@ -5,8 +5,8 @@
 //! apply_signed_transfer; raw apply_transfer remains a low-level state helper.
 
 pub mod economics;
-pub mod pow;
 pub mod evm;
+pub mod pow;
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
