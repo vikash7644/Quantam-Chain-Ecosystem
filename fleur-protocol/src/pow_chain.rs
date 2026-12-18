@@ -477,6 +477,25 @@ mod tests {
             chain.timestamp_history.len(),
             DIFFICULTY_ADJUSTMENT_INTERVAL as usize
         );
+
+        let mut stale_target_block = candidate(chain.tip_hash);
+        stale_target_block.header.height = DIFFICULTY_ADJUSTMENT_INTERVAL + 1;
+        stale_target_block.header.timestamp = start_time + DIFFICULTY_ADJUSTMENT_INTERVAL * 300;
+        let before = chain.clone();
+        assert_eq!(
+            chain.apply_block(&stale_target_block),
+            Err(PowChainError::UnexpectedTarget)
+        );
+        assert_eq!(chain, before);
+
+        let mut next_block = candidate(chain.tip_hash);
+        next_block.header.height = DIFFICULTY_ADJUSTMENT_INTERVAL + 1;
+        next_block.header.timestamp = start_time + DIFFICULTY_ADJUSTMENT_INTERVAL * 300;
+        next_block.header.target = chain.expected_target;
+        next_block.header = crate::pow::search_nonce(next_block.header, 100)
+            .expect("retargeted target should be reachable in the bounded test search");
+        chain.apply_block(&next_block).unwrap();
+        assert_eq!(chain.tip_height, DIFFICULTY_ADJUSTMENT_INTERVAL + 1);
     }
 
     #[test]
