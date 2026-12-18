@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn pow_chain_rejects_wrong_parent_without_mutation() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
         let block = candidate([4; 32]);
         let before = chain.clone();
 
