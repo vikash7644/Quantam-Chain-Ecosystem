@@ -288,10 +288,7 @@ mod tests {
             verify_median_time_past(100, &[90, 100, 80, 99, 95]),
             Err(PowError::InvalidTimestamp)
         );
-        assert_eq!(
-            verify_median_time_past(99, &[90, 100, 80, 99, 95]),
-            Ok(())
-        );
+        assert_eq!(verify_median_time_past(99, &[90, 100, 80, 99, 95]), Ok(()));
     }
 
     #[test]
