@@ -7,7 +7,7 @@ QORVYNT compiler/VM in FLEUR GitHub Actions.
 - `tx_validation.qv`: account-ledger transfer rules, address validation,
   positive amount, non-negative fee, sequential nonce/replay rejection,
   balance checks, and rejection-without-state-mutation checks.
-- `pow_validation.qv`: candidate header policy checks for expected height,
+- `mining_reward.qv`: miner reward eligibility, two-year halving, remaining-supply clipping, and no-reward cases.\n- `pow_validation.qv`: candidate header policy checks for expected height,
   parent linkage, non-negative work/target values, and work-at-or-below-target.
 
 ## Security and integration boundary
