@@ -462,14 +462,11 @@ mod tests {
 
     #[test]
     fn genesis_accepts_supply_at_protocol_maximum() {
-        let state = LedgerState::try_with_genesis([(
-            "alice".into(),
-            economics::MAX_SUPPLY_BASE_UNITS,
-        )])
-        .unwrap();
+        let state =
+            LedgerState::try_with_genesis([("alice".into(), economics::MAX_SUPPLY_BASE_UNITS)])
+                .unwrap();
         assert_eq!(state.issued_supply, economics::MAX_SUPPLY_BASE_UNITS);
     }
-
     #[test]
     fn transfers_cannot_mint_supply_and_fees_reduce_circulating_supply() {
         let mut state = LedgerState::with_genesis([("alice".into(), 100)]);
