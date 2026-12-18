@@ -26,14 +26,21 @@ pub struct PowBlockchain {
     pub ledger: LedgerState,
     pub tip_height: u64,
     pub tip_hash: [u8; 32],
+    /// Chain-configured target; block producers cannot choose an easier target.
+    pub expected_target: [u8; 32],
 }
 
 impl PowBlockchain {
-    pub fn new(genesis_state: LedgerState, genesis_hash: [u8; 32]) -> Self {
+    pub fn new(
+        genesis_state: LedgerState,
+        genesis_hash: [u8; 32],
+        expected_target: [u8; 32],
+    ) -> Self {
         Self {
             ledger: genesis_state,
             tip_height: 0,
             tip_hash: genesis_hash,
+            expected_target,
         }
     }
 
@@ -47,6 +54,9 @@ impl PowBlockchain {
             .tip_height
             .checked_add(1)
             .ok_or(PowChainError::HeightOverflow)?;
+        if block.header.target != self.expected_target {
+            return Err(PowChainError::UnexpectedTarget);
+        }
         verify_pow_header(&block.header, expected_height, &self.tip_hash)
             .map_err(PowChainError::InvalidProofOfWork)?;
 
@@ -74,6 +84,7 @@ pub enum PowChainError {
     HeightOverflow,
     InvalidProofOfWork(PowError),
     TransactionsRootMismatch,
+    UnexpectedTarget,
     InvalidTransaction(ProtocolError),
     Encoding(String),
 }
@@ -102,7 +113,7 @@ mod tests {
     #[test]
     fn pow_chain_accepts_valid_empty_block_and_advances_tip() {
         let genesis = [3; 32];
-        let mut chain = PowBlockchain::new(LedgerState::default(), genesis);
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
         let block = candidate(genesis);
         let expected_hash = block.header.pow_hash();
 
@@ -126,6 +137,22 @@ mod tests {
             ))
         );
         assert_eq!(chain, before);
+    }
+
+    #[test]
+    fn pow_chain_rejects_block_selected_easier_target_without_mutation() {
+        let genesis = [3; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0x7f; 32]);
+        let mut block = candidate(genesis);
+        let before = chain.clone();
+
+        assert_eq!(chain.apply_block(&block), Err(PowChainError::UnexpectedTarget));
+        assert_eq!(chain, before);
+        block.header.target = [0x7f; 32];
+        // The candidate's hash may not meet this stricter configured target.
+        if block.header.meets_target() {
+            assert!(chain.apply_block(&block).is_ok());
+        }
     }
 
     #[test]
