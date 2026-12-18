@@ -78,7 +78,6 @@ pub enum PowChainError {
     Encoding(String),
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,7 +121,9 @@ mod tests {
 
         assert_eq!(
             chain.apply_block(&block),
-            Err(PowChainError::InvalidProofOfWork(PowError::InsufficientWork))
+            Err(PowChainError::InvalidProofOfWork(
+                PowError::InsufficientWork
+            ))
         );
         assert_eq!(chain, before);
     }
