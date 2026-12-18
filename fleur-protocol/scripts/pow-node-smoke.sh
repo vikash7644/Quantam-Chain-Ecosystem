@@ -3,6 +3,12 @@ set -eu
 
 journal="$(mktemp)"
 trap 'rm -f "$journal"' EXIT
+cargo run --quiet --release --bin fleur-pow-node -- --help
+if cargo run --quiet --release --bin fleur-pow-node -- invalid-command; then
+    echo "invalid command unexpectedly succeeded" >&2
+    exit 1
+fi
+
 export FLEUR_POW_GENESIS_HASH="0000000000000000000000000000000000000000000000000000000000000000"
 # Maximum target is deliberately used only for a fast, non-security CI smoke test.
 export FLEUR_POW_INITIAL_TARGET="ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
