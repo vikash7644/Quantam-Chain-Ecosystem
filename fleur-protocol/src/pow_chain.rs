@@ -99,20 +99,19 @@ impl PowBlockchain {
             .map_err(PowChainError::InvalidTransaction)?;
 
         let next_hash = block.header.pow_hash();
-        self.ledger = next_ledger;
-        self.tip_height = expected_height;
-        self.tip_hash = next_hash;
-        self.timestamp_history.push(block.header.timestamp);
+        let mut next_timestamp_history = self.timestamp_history.clone();
+        next_timestamp_history.push(block.header.timestamp);
+        let mut next_expected_target = self.expected_target;
 
         // The just-accepted boundary block still uses the old target. The
         // newly calculated target applies to the following block.
         if expected_height % DIFFICULTY_ADJUSTMENT_INTERVAL == 0 {
             if let (Some(first), Some(last)) = (
-                self.timestamp_history.first(),
-                self.timestamp_history.last(),
+                next_timestamp_history.first(),
+                next_timestamp_history.last(),
             ) {
                 let actual_timespan = last.saturating_sub(*first);
-                self.expected_target = calculate_retarget(
+                next_expected_target = calculate_retarget(
                     self.expected_target,
                     actual_timespan,
                     TARGET_TIMESPAN_SECONDS,
@@ -123,9 +122,16 @@ impl PowBlockchain {
 
         // Keep exactly enough history for MTP and one retarget window.
         let max_history = DIFFICULTY_ADJUSTMENT_INTERVAL as usize;
-        if self.timestamp_history.len() > max_history {
-            self.timestamp_history.remove(0);
+        if next_timestamp_history.len() > max_history {
+            next_timestamp_history.remove(0);
         }
+
+        // Publish all consensus state together only after every calculation.
+        self.ledger = next_ledger;
+        self.tip_height = expected_height;
+        self.tip_hash = next_hash;
+        self.expected_target = next_expected_target;
+        self.timestamp_history = next_timestamp_history;
         Ok(next_hash)
     }
 }
@@ -445,6 +451,30 @@ mod tests {
         assert_eq!(persistent.chain.tip_height, 0);
         assert!(!path.exists());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn pow_chain_retargets_after_each_2016_block_epoch() {
+        let genesis = [0x42; 32];
+        let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0xff; 32]);
+        let start_time = 1_800_000_000u64;
+
+        for height in 1..=DIFFICULTY_ADJUSTMENT_INTERVAL {
+            let mut block = candidate(chain.tip_hash);
+            block.header.height = height;
+            block.header.timestamp = start_time + (height - 1) * 300;
+            block.header.target = chain.expected_target;
+            block.header.nonce = 0;
+            assert!(block.header.meets_target());
+            chain.apply_block(&block).unwrap();
+        }
+
+        assert_eq!(chain.tip_height, DIFFICULTY_ADJUSTMENT_INTERVAL);
+        assert_eq!(chain.expected_target, [0x3f; 32]);
+        assert_eq!(
+            chain.timestamp_history.len(),
+            DIFFICULTY_ADJUSTMENT_INTERVAL as usize
+        );
     }
 
     #[test]
