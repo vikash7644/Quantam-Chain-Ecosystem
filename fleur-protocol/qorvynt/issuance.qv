@@ -1,0 +1,54 @@
+# FLEUR issuance policy prototype written in QORVYNT Lang.
+# Integer units only: 1 FLEUR = 100,000,000 base units.
+# This is an executable reference model; Rust consensus does not call it yet.
+
+define UNITS_PER_FLEUR := 100000000
+define MAX_SUPPLY := 5000000000000000
+define TARGET_BLOCK_SECONDS := 600
+define SECONDS_PER_PROTOCOL_YEAR := 31536000
+define HALVING_INTERVAL := 105120
+define INITIAL_SUBSIDY := 23782300000
+
+fn scheduled_subsidy(height) {
+    if height <= 0 {
+        return 0
+    }
+
+    define reward := INITIAL_SUBSIDY
+    define blocks_before_height := height - 1
+
+    repeat blocks_before_height >= HALVING_INTERVAL {
+        reward := reward / 2
+        blocks_before_height := blocks_before_height - HALVING_INTERVAL
+    }
+
+    return reward
+}
+
+fn capped_subsidy(height, already_issued) {
+    if already_issued >= MAX_SUPPLY {
+        return 0
+    }
+
+    define scheduled := scheduled_subsidy(height)
+    define remaining := MAX_SUPPLY - already_issued
+    return min(scheduled, remaining)
+}
+
+# Regression checks: the first block, two-year boundary and next halving.
+show assert(UNITS_PER_FLEUR == 100000000)
+show assert(MAX_SUPPLY == 5000000000000000)
+show assert(TARGET_BLOCK_SECONDS == 600)
+show assert(SECONDS_PER_PROTOCOL_YEAR == 31536000)
+show assert(HALVING_INTERVAL == 105120)
+show assert(scheduled_subsidy(0) == 0)
+show assert(scheduled_subsidy(1) == 23782300000)
+show assert(scheduled_subsidy(105120) == 23782300000)
+show assert(scheduled_subsidy(105121) == 11891150000)
+show assert(scheduled_subsidy(210240) == 11891150000)
+show assert(scheduled_subsidy(210241) == 5945575000)
+show assert(capped_subsidy(1, MAX_SUPPLY) == 0)
+show assert(capped_subsidy(1, MAX_SUPPLY - 7) == 7)
+show assert(capped_subsidy(1, 0) == INITIAL_SUBSIDY)
+
+show "FLEUR QORVYNT issuance reference checks passed"
