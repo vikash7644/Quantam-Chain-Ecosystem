@@ -50,3 +50,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Execute FLEUR issuance policy with QORVYNT
         run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/issuance.qv
+      - name: Execute FLEUR transaction validation with QORVYNT
+        run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/tx_validation.qv
+      - name: Execute FLEUR PoW header policy with QORVYNT
+        run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/pow_validation.qv

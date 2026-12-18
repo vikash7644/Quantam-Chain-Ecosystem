@@ -1,0 +1,35 @@
+# FLEUR proof-of-work header policy reference model in QORVYNT Lang.
+# The numeric work values below are fixtures, NOT SHA-256 hashes.
+# Rust currently computes the real double-SHA-256 header hash and compares
+# its 32-byte big-endian value with the target.
+
+fn header_policy_valid(height, expected_height, parent_id, expected_parent_id, work_value, target_value) {
+    if height < 1 {
+        return false
+    }
+    if height != expected_height {
+        return false
+    }
+    if parent_id != expected_parent_id {
+        return false
+    }
+    if work_value < 0 or target_value < 0 {
+        return false
+    }
+    return work_value <= target_value
+}
+
+# Valid candidate: correct height/parent and work exactly at the target.
+show assert(header_policy_valid(42, 42, 7001, 7001, 900, 900))
+
+# Easier work value is accepted; work above target is rejected.
+show assert(header_policy_valid(42, 42, 7001, 7001, 899, 900))
+show assert(not header_policy_valid(42, 42, 7001, 7001, 901, 900))
+
+# Wrong chain position, wrong parent, and invalid numeric inputs reject.
+show assert(not header_policy_valid(41, 42, 7001, 7001, 1, 900))
+show assert(not header_policy_valid(42, 42, 7002, 7001, 1, 900))
+show assert(not header_policy_valid(42, 42, 7001, 7001, -1, 900))
+show assert(not header_policy_valid(42, 42, 7001, 7001, 1, -1))
+
+show "FLEUR QORVYNT PoW header policy checks passed"
