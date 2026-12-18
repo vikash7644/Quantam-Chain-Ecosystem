@@ -38,11 +38,11 @@ The PoW protocol core is currently a library path, not a running node service.
 - The experimental UTXO module is not connected to this PoW block path.
 
 Next implementation sequence:
-1. Add a separate PoW node binary with explicit genesis timestamp/hash/target configuration and a dedicated journal.
-2. Expose read-only chain status and block lookup before enabling any remote mining or submission endpoint.
-3. Add local bounded mining against the node's current expected target, with miner address validation and atomic journal append.
-4. Add restart/replay, malformed-request, timestamp, retarget-boundary, and supply-cap integration tests.
-5. Only then add authenticated peer transport and multi-node synchronization.
+1. [x] Add a separate PoW node CLI with explicit genesis timestamp/hash/target configuration and a dedicated journal.
+2. [x] Expose local read-only status and block-tip details through the CLI; remote RPC remains disabled.
+3. [x] Add bounded local mining against the current expected target, with miner address validation and atomic journal append.
+4. [ ] Expand integration tests for malformed configuration, timestamp boundaries, retarget boundaries, and supply-cap behavior; the CI smoke test currently checks mine + journal replay using a deliberately trivial target.
+5. [ ] Add authenticated peer transport and multi-node synchronization.
 
 Until these steps and the multi-node release gates pass, report the PoW network as not launched and its live mined-block count as zero.
 
