@@ -9,7 +9,12 @@ use fleur_protocol::{
     LedgerState,
 };
 use sha2::{Digest, Sha256};
-use std::{env, error::Error, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    env,
+    error::Error,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 fn parse_hex_32(name: &str) -> Result<[u8; 32], Box<dyn Error>> {
     let value = env::var(name)?;
@@ -42,15 +47,22 @@ fn open_chain() -> Result<PersistentPowChain, Box<dyn Error>> {
     let journal = env::var_os("FLEUR_POW_JOURNAL")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("./data/fleur-pow-chain.jsonl"));
-    Ok(PersistentPowChain::open(
-        journal, LedgerState::default(), genesis_hash, genesis_timestamp, initial_target,
-    ).map_err(|error| format!("{error:?}"))?)
+    let chain = PersistentPowChain::open(
+        journal,
+        LedgerState::default(),
+        genesis_hash,
+        genesis_timestamp,
+        initial_target,
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    Ok(chain)
 }
 
 fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> {
     let miner = required("FLEUR_MINER_ADDRESS")?;
     let attempts = env::var("FLEUR_POW_MAX_ATTEMPTS")
-        .unwrap_or_else(|_| "1000000".to_string()).parse::<u64>()?;
+        .unwrap_or_else(|_| "1000000".to_string())
+        .parse::<u64>()?;
     if attempts == 0 {
         return Err("FLEUR_POW_MAX_ATTEMPTS must be greater than zero".into());
     }
@@ -58,22 +70,38 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
     let transactions = Vec::new();
     let root_bytes = serde_json::to_vec(&(&miner, &transactions))?;
     let transactions_root: [u8; 32] = Sha256::digest(root_bytes).into();
-    let height = chain.chain.tip_height.checked_add(1).ok_or("block height overflow")?;
+    let height = chain
+        .chain
+        .tip_height
+        .checked_add(1)
+        .ok_or("block height overflow")?;
     let header = PowHeader {
-        height, previous_hash: chain.chain.tip_hash, transactions_root, timestamp,
-        target: chain.chain.expected_target, nonce: 0,
+        height,
+        previous_hash: chain.chain.tip_hash,
+        transactions_root,
+        timestamp,
+        target: chain.chain.expected_target,
+        nonce: 0,
     };
     let Some(header) = search_nonce(header, attempts) else {
         return Err(format!("no valid nonce found within {attempts} attempts").into());
     };
     let block = PowBlock { header, miner, transactions };
-    let hash = chain.append_block(&block).map_err(|error| format!("{error:?}"))?;
+    let hash = chain
+        .append_block(&block)
+        .map_err(|error| format!("{error:?}"))?;
     println!("Mined and persisted PoW block");
     println!("height: {}", chain.chain.tip_height);
     println!("hash: {}", hex(&hash));
     println!("nonce: {}", block.header.nonce);
-    println!("miner balance (base units): {}", chain.chain.ledger.balance(&block.miner));
-    println!("issued supply (base units): {}", chain.chain.ledger.issued_supply);
+    println!(
+        "miner balance (base units): {}",
+        chain.chain.ledger.balance(&block.miner)
+    );
+    println!(
+        "issued supply (base units): {}",
+        chain.chain.ledger.issued_supply
+    );
     Ok(())
 }
 
