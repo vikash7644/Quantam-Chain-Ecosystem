@@ -382,6 +382,30 @@ mod tests {
     }
 
     #[test]
+    fn failed_signing_with_wrong_key_preserves_existing_signatures() {
+        let (key, previous, _set) = fixture();
+        let mut tx = spend(&key, previous, 90, 10);
+        let original_signatures: Vec<_> = tx
+            .inputs
+            .iter()
+            .map(|input| input.signature.clone())
+            .collect();
+        let wrong_key = SigningKey::from_bytes(&[9; 32]);
+
+        assert_eq!(
+            tx.sign_all_inputs(std::slice::from_ref(&wrong_key)),
+            Err(UtxoError::SignerDoesNotControlInput)
+        );
+        assert_eq!(
+            tx.inputs
+                .iter()
+                .map(|input| input.signature.clone())
+                .collect::<Vec<_>>(),
+            original_signatures
+        );
+    }
+
+    #[test]
     fn rejects_spending_with_a_different_key() {
         let (key, previous, mut set) = fixture();
         let other = SigningKey::from_bytes(&[8; 32]);
