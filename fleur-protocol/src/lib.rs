@@ -4,6 +4,7 @@
 //! implementation. Transactions now require Ed25519 authentication when using
 //! apply_signed_transfer; raw apply_transfer remains a low-level state helper.
 
+pub mod economics;
 pub mod evm;
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
