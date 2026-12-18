@@ -143,7 +143,7 @@ mod tests {
     fn pow_chain_rejects_block_selected_easier_target_without_mutation() {
         let genesis = [3; 32];
         let mut chain = PowBlockchain::new(LedgerState::default(), genesis, [0x7f; 32]);
-        let mut block = candidate(genesis);
+        let block = candidate(genesis);
         let before = chain.clone();
 
         assert_eq!(
