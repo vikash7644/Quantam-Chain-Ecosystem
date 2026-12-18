@@ -92,7 +92,6 @@ impl PowBlockchain {
     }
 }
 
-
 /// Append-only persistence for the PoW chain path. Each line stores one
 /// validated PoW block; replay revalidates proof-of-work and all state changes.
 pub struct PersistentPowChain {
@@ -143,7 +142,10 @@ impl PersistentPowChain {
             replayed += 1;
         }
 
-        Ok(Self { chain, journal_path })
+        Ok(Self {
+            chain,
+            journal_path,
+        })
     }
 
     /// Validate on a cloned chain, append and sync the block, then publish
@@ -349,7 +351,6 @@ mod tests {
         assert_ne!(changed_miner.transactions_root().unwrap(), original_root);
     }
 
-
     #[test]
     fn persistent_pow_chain_replays_mining_reward_after_restart() {
         let genesis = [8; 32];
@@ -363,13 +364,9 @@ mod tests {
         let block = candidate(genesis);
         let expected_hash = block.header.pow_hash();
         {
-            let mut persistent = PersistentPowChain::open(
-                &path,
-                LedgerState::default(),
-                genesis,
-                [0xff; 32],
-            )
-            .unwrap();
+            let mut persistent =
+                PersistentPowChain::open(&path, LedgerState::default(), genesis, [0xff; 32])
+                    .unwrap();
             assert_eq!(persistent.append_block(&block), Ok(expected_hash));
             assert_eq!(
                 persistent.chain.ledger.balance("flr_test_miner"),
