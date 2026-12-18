@@ -135,7 +135,7 @@ async fn handle_rpc(State(chain): State<SharedChain>, Json(request): Json<Value>
                 "id": id,
                 "result": {
                     "name": "Fleur Network Native Coin",
-                    "symbol": "BVRX",
+                    "symbol": "FLEUR",
                     "assetType": "native",
                     "unit": "base-unit",
                     "amountEncoding": "decimal-string",
@@ -160,7 +160,7 @@ async fn handle_rpc(State(chain): State<SharedChain>, Json(request): Json<Value>
                     "circulatingSupply": chain.chain.ledger.circulating_supply().unwrap_or_default().to_string(),
                     "burnedFees": chain.chain.ledger.burned_fees.to_string(),
                     "totalFees": chain.chain.ledger.total_fees.to_string(),
-                    "totalFeesAsset": "BVRX",
+                    "totalFeesAsset": "FLEUR",
                     "totalFeesUnit": "base-unit",
                     "totalFeesEncoding": "decimal-string",
                     "supplyInvariantHolds": chain.chain.ledger.supply_invariant_holds()
@@ -232,7 +232,7 @@ async fn handle_rpc(State(chain): State<SharedChain>, Json(request): Json<Value>
                 "result": {
                     "address": address,
                     "balance": chain.chain.ledger.balance(address).to_string(),
-                    "asset": "BVRX",
+                    "asset": "FLEUR",
                     "unit": "base-unit",
                     "amountEncoding": "decimal-string"
                 }
@@ -545,7 +545,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn balance_rpc_labels_amount_as_bvrx_base_units() {
+    async fn balance_rpc_labels_amount_as_fleur_base_units() {
         let response = handle_rpc(
             State(test_chain()),
             Json(json!({
@@ -558,7 +558,7 @@ mod tests {
         .await;
         assert_eq!(response.0["result"]["address"], "flr_test");
         assert_eq!(response.0["result"]["balance"], "0");
-        assert_eq!(response.0["result"]["asset"], "BVRX");
+        assert_eq!(response.0["result"]["asset"], "FLEUR");
         assert_eq!(response.0["result"]["unit"], "base-unit");
         assert_eq!(response.0["result"]["amountEncoding"], "decimal-string");
     }
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(response.0["result"]["burnedFees"], "0");
         assert_eq!(response.0["result"]["supplyInvariantHolds"], true);
         assert_eq!(response.0["result"]["totalFees"], "0");
-        assert_eq!(response.0["result"]["totalFeesAsset"], "BVRX");
+        assert_eq!(response.0["result"]["totalFeesAsset"], "FLEUR");
         assert_eq!(response.0["result"]["totalFeesUnit"], "base-unit");
         assert_eq!(response.0["result"]["totalFeesEncoding"], "decimal-string");
     }
@@ -825,7 +825,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn native_coin_rpc_reports_bvrx_without_claiming_final_supply() {
+    async fn native_coin_rpc_reports_fleur_without_claiming_final_supply() {
         let response = handle_rpc(
             State(test_chain()),
             Json(json!({
@@ -836,7 +836,7 @@ mod tests {
         )
         .await;
         assert_eq!(response.0["result"]["name"], "Fleur Network Native Coin");
-        assert_eq!(response.0["result"]["symbol"], "BVRX");
+        assert_eq!(response.0["result"]["symbol"], "FLEUR");
         assert_eq!(response.0["result"]["assetType"], "native");
         assert_eq!(response.0["result"]["supplyPolicy"], "not-finalized");
         assert_eq!(
