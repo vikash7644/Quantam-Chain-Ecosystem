@@ -12,8 +12,7 @@ pub const MAX_SUPPLY_BASE_UNITS: u128 = 5_000_000_000_000_000;
 pub const TARGET_BLOCK_SECONDS: u64 = 600;
 pub const SECONDS_PER_PROTOCOL_YEAR: u64 = 365 * 24 * 60 * 60;
 /// Two protocol years at the target block interval.
-pub const HALVING_INTERVAL_BLOCKS: u64 =
-    (2 * SECONDS_PER_PROTOCOL_YEAR) / TARGET_BLOCK_SECONDS;
+pub const HALVING_INTERVAL_BLOCKS: u64 = (2 * SECONDS_PER_PROTOCOL_YEAR) / TARGET_BLOCK_SECONDS;
 /// Provisional initial subsidy: 237.82300000 FLEUR per block.
 pub const INITIAL_SUBSIDY_BASE_UNITS: u128 = 23_782_300_000;
 
