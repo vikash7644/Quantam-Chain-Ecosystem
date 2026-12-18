@@ -4,7 +4,7 @@ Fleur Network is an independent blockchain protocol project. It is not a
 Solana fork and shares no source files with Zenvora Lang. The current product
 direction is a 50-million-FLEUR Proof-of-Work network with a two-year halving
 and company-authorized mining devices; see [FLEUR_POW_DESIGN.md](FLEUR_POW_DESIGN.md).
-The issuance schedule is provisional code and is not yet connected to consensus. The selected smart
+The issuance schedule is enforced by the experimental PoW chain path, but that path is not yet the canonical RPC node. The selected smart
 contract target is Solidity/EVM only. A REVM-backed sandbox method is exposed over RPC,
 but it does not share state with the persistent ledger.
 
@@ -141,4 +141,4 @@ launched network.
 9. End-to-end testnet scripts and explorer-facing APIs.
 10. CI evidence, operational docs, and limitations report.
 
-Transfer fees are currently burned rather than paid to validators. The experimental `PowBlockchain`/`PersistentPowChain` path now enforces the proposed 50-million-FLEUR capped subsidy and persists/replays PoW blocks, but it is separate from the canonical RPC `Blockchain`/`PersistentChain` path. The node's canonical RPC path therefore does not yet enforce PoW or mining rewards. There is still no distributed consensus, peer-to-peer networking, difficulty retargeting, timestamp validation, or authorized-miner device registry. The sprint target is a testnet prototype, not a security-audited mainnet.
+Transfer fees are currently burned rather than paid to validators. The experimental `PowBlockchain`/`PersistentPowChain` path now enforces the proposed 50-million-FLEUR capped subsidy and persists/replays PoW blocks, but it is separate from the canonical RPC `Blockchain`/`PersistentChain` path. The node's canonical RPC path therefore does not yet enforce PoW or mining rewards. The PoW library path now includes 2,016-block difficulty retargeting and median-time-past checks, but no wall-clock future-drift policy, distributed consensus, peer-to-peer networking, or authorized-miner device registry exists yet. The new CLI is a local single-process harness and is not the canonical RPC node. The sprint target is a testnet prototype, not a security-audited mainnet.
