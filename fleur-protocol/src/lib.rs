@@ -115,6 +115,12 @@ impl LedgerState {
             sum.checked_add(*amount)
                 .ok_or(ProtocolError::AmountOverflow)
         })?;
+        if issued_supply > economics::MAX_SUPPLY_BASE_UNITS {
+            return Err(ProtocolError::SupplyCapExceeded {
+                maximum: economics::MAX_SUPPLY_BASE_UNITS,
+                attempted: issued_supply,
+            });
+        }
         Ok(Self {
             balances,
             nonces: BTreeMap::new(),
@@ -366,6 +372,7 @@ pub enum ProtocolError {
     BadNonce { expected: u64, got: u64 },
     InsufficientFunds,
     AmountOverflow,
+    SupplyCapExceeded { maximum: Amount, attempted: Amount },
     NonceOverflow,
     Encoding(String),
     InvalidHex,
@@ -439,6 +446,28 @@ mod tests {
             LedgerState::try_with_genesis([("alice".into(), u128::MAX), ("bob".into(), 1)]),
             Err(ProtocolError::AmountOverflow)
         );
+    }
+
+    #[test]
+    fn genesis_rejects_supply_above_protocol_maximum() {
+        let attempted = economics::MAX_SUPPLY_BASE_UNITS + 1;
+        assert_eq!(
+            LedgerState::try_with_genesis([("alice".into(), attempted)]),
+            Err(ProtocolError::SupplyCapExceeded {
+                maximum: economics::MAX_SUPPLY_BASE_UNITS,
+                attempted,
+            })
+        );
+    }
+
+    #[test]
+    fn genesis_accepts_supply_at_protocol_maximum() {
+        let state = LedgerState::try_with_genesis([(
+            "alice".into(),
+            economics::MAX_SUPPLY_BASE_UNITS,
+        )])
+        .unwrap();
+        assert_eq!(state.issued_supply, economics::MAX_SUPPLY_BASE_UNITS);
     }
 
     #[test]
