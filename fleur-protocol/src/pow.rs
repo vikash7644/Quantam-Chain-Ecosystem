@@ -217,10 +217,7 @@ mod tests {
 
     #[test]
     fn median_time_past_requires_timestamp_strictly_after_median() {
-        assert_eq!(
-            verify_median_time_past(101, &[90, 100, 80, 99, 95]),
-            Ok(())
-        );
+        assert_eq!(verify_median_time_past(101, &[90, 100, 80, 99, 95]), Ok(()));
         assert_eq!(
             verify_median_time_past(100, &[90, 100, 80, 99, 95]),
             Err(PowError::InvalidTimestamp)
