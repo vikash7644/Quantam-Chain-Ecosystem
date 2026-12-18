@@ -131,9 +131,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("height: {}", chain.chain.tip_height);
             println!("tip: {}", hex(&chain.chain.tip_hash));
             println!("next target: {}", hex(&chain.chain.expected_target));
-            println!("issued supply (base units): {}", chain.chain.ledger.issued_supply);
+            println!(
+                "issued supply (base units): {}",
+                chain.chain.ledger.issued_supply
+            );
             println!("maximum supply (base units): {MAX_SUPPLY_BASE_UNITS}");
-            println!("supply invariant: {}", chain.chain.ledger.supply_invariant_holds());
+            println!(
+                "supply invariant: {}",
+                chain.chain.ledger.supply_invariant_holds()
+            );
         }
         "mine" => mine_one_block(&mut chain)?,
     }
