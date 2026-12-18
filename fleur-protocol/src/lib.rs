@@ -756,7 +756,7 @@ mod tests {
 
     #[test]
     fn arithmetic_overflow_is_rejected_without_mutation() {
-        let mut state = LedgerState::with_genesis([("alice".into(), u128::MAX)]);
+        let mut state = LedgerState::with_genesis([("alice".into(), 100)]);
         let before = state.clone();
         let tx = transfer(0, u128::MAX, 1);
         assert_eq!(
