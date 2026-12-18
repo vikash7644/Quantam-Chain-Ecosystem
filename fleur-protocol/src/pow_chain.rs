@@ -223,7 +223,10 @@ mod tests {
         chain.apply_block(&block).unwrap();
 
         assert_eq!(chain.ledger.balance("flr_test_miner"), 0);
-        assert_eq!(chain.ledger.issued_supply, crate::economics::MAX_SUPPLY_BASE_UNITS);
+        assert_eq!(
+            chain.ledger.issued_supply,
+            crate::economics::MAX_SUPPLY_BASE_UNITS
+        );
         assert!(chain.ledger.supply_invariant_holds());
     }
 
