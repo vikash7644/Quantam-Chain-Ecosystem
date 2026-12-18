@@ -263,8 +263,8 @@ mod tests {
         let target = [0x10; 32];
         let faster = calculate_retarget(target, 300, 600).unwrap();
         let slower = calculate_retarget(target, 1200, 600).unwrap();
-        assert!(faster < target);
-        assert!(slower > target);
+        assert_eq!(faster, [0x08; 32]);
+        assert_eq!(slower, [0x20; 32]);
         assert_eq!(calculate_retarget(target, 6000, 600).unwrap(), slower);
         assert_eq!(calculate_retarget(target, 1, 600).unwrap(), faster);
     }
