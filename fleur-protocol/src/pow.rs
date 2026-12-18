@@ -42,6 +42,23 @@ impl PowHeader {
     }
 }
 
+/// Search a bounded nonce range for a header that meets its committed target.
+///
+/// This is a simple reference miner for tests and small demonstrations, not
+/// optimized production mining software. Returns `None` if the range is
+/// exhausted or the nonce would overflow.
+pub fn search_nonce(mut header: PowHeader, max_attempts: u64) -> Option<PowHeader> {
+    for attempt in 0..max_attempts {
+        if header.meets_target() {
+            return Some(header);
+        }
+        if attempt + 1 < max_attempts {
+            header.nonce = header.nonce.checked_add(1)?;
+        }
+    }
+    None
+}
+
 /// Verify that a candidate header is linked to the expected chain tip and
 /// satisfies its committed PoW target. Difficulty-transition rules remain
 /// the responsibility of the future consensus integration.
@@ -114,6 +131,31 @@ mod tests {
             Err(PowError::BadParent)
         );
         assert_eq!(verify_pow_header(&header, 1, &[7; 32]), Ok(()));
+    }
+
+    #[test]
+    fn bounded_nonce_search_finds_a_solution_for_easy_target() {
+        let mut header = easy_header();
+        header.target = [0xff; 32];
+        header.nonce = 42;
+        let mined = search_nonce(header, 1).expect("maximum target is immediately valid");
+        assert_eq!(mined.nonce, 42);
+        assert!(mined.meets_target());
+    }
+
+    #[test]
+    fn bounded_nonce_search_returns_none_when_range_has_no_solution() {
+        let mut header = easy_header();
+        header.target = [0; 32];
+        assert_eq!(search_nonce(header, 8), None);
+    }
+
+    #[test]
+    fn bounded_nonce_search_stops_before_nonce_overflow() {
+        let mut header = easy_header();
+        header.target = [0; 32];
+        header.nonce = u64::MAX;
+        assert_eq!(search_nonce(header, 2), None);
     }
 
     #[test]
