@@ -7,6 +7,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Defensive limits for the experimental transaction format.
+pub const MAX_UTXO_INPUTS: usize = 1_024;
+pub const MAX_UTXO_OUTPUTS: usize = 1_024;
+pub const MAX_UTXO_TRANSACTION_BYTES: usize = 1_000_000;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OutPoint {
     pub transaction_id: [u8; 32],
@@ -43,8 +48,23 @@ struct UnsignedInput<'a> {
 }
 
 impl UtxoTransaction {
+    fn validate_limits(&self) -> Result<(), UtxoError> {
+        if self.inputs.len() > MAX_UTXO_INPUTS {
+            return Err(UtxoError::TooManyInputs);
+        }
+        if self.outputs.len() > MAX_UTXO_OUTPUTS {
+            return Err(UtxoError::TooManyOutputs);
+        }
+        let encoded = serde_json::to_vec(self).map_err(|_| UtxoError::Encoding)?;
+        if encoded.len() > MAX_UTXO_TRANSACTION_BYTES {
+            return Err(UtxoError::TransactionTooLarge);
+        }
+        Ok(())
+    }
+
     /// Canonical signing payload excludes signatures to avoid circular signing.
     pub fn signing_bytes(&self) -> Result<Vec<u8>, UtxoError> {
+        self.validate_limits()?;
         let inputs: Vec<_> = self
             .inputs
             .iter()
@@ -58,11 +78,13 @@ impl UtxoTransaction {
 
     /// Transaction ID commits to the complete signed transaction.
     pub fn transaction_id(&self) -> Result<[u8; 32], UtxoError> {
+        self.validate_limits()?;
         let bytes = serde_json::to_vec(self).map_err(|_| UtxoError::Encoding)?;
         Ok(Sha256::digest(bytes).into())
     }
 
     pub fn sign_all_inputs(&mut self, keys: &[SigningKey]) -> Result<(), UtxoError> {
+        self.validate_limits()?;
         if keys.len() != self.inputs.len() {
             return Err(UtxoError::InputKeyCountMismatch);
         }
@@ -132,6 +154,7 @@ impl UtxoSet {
     /// Verify signatures, reject duplicate/spent inputs, enforce exact value
     /// conservation (outputs + fee = inputs), then commit atomically.
     pub fn apply_transaction(&mut self, tx: &UtxoTransaction) -> Result<[u8; 32], UtxoError> {
+        tx.validate_limits()?;
         if tx.inputs.is_empty() {
             return Err(UtxoError::NoInputs);
         }
@@ -268,7 +291,9 @@ pub enum UtxoError {
     ValueOverflow,
     InsufficientInputValue,
     UnaccountedInputValue,
+    TooManyInputs,
     TooManyOutputs,
+    TransactionTooLarge,
     OutputAlreadyExists,
 }
 
@@ -324,6 +349,43 @@ mod tests {
             .value,
             90
         );
+    }
+
+    #[test]
+    fn rejects_transactions_with_too_many_inputs_or_outputs() {
+        let (key, previous, mut set) = fixture();
+        let mut too_many_inputs = spend(&key, previous.clone(), 90, 10);
+        too_many_inputs.inputs.resize(
+            MAX_UTXO_INPUTS + 1,
+            too_many_inputs.inputs[0].clone(),
+        );
+        assert_eq!(
+            set.apply_transaction(&too_many_inputs),
+            Err(UtxoError::TooManyInputs)
+        );
+
+        let mut too_many_outputs = spend(&key, previous, 90, 10);
+        too_many_outputs.outputs.resize(
+            MAX_UTXO_OUTPUTS + 1,
+            too_many_outputs.outputs[0].clone(),
+        );
+        assert_eq!(
+            set.apply_transaction(&too_many_outputs),
+            Err(UtxoError::TooManyOutputs)
+        );
+        assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn rejects_oversized_serialized_transaction() {
+        let (key, previous, mut set) = fixture();
+        let mut tx = spend(&key, previous, 90, 10);
+        tx.inputs[0].signature = "a".repeat(MAX_UTXO_TRANSACTION_BYTES);
+        assert_eq!(
+            set.apply_transaction(&tx),
+            Err(UtxoError::TransactionTooLarge)
+        );
+        assert_eq!(set.len(), 1);
     }
 
     #[test]
