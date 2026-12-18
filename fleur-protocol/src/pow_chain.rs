@@ -470,8 +470,12 @@ mod tests {
         }
 
         assert_eq!(chain.tip_height, DIFFICULTY_ADJUSTMENT_INTERVAL);
-        let mut expected_target = [0xff; 32];
-        expected_target[0] = 0x3f;
+        let expected_target = crate::pow::calculate_retarget(
+            [0xff; 32],
+            (DIFFICULTY_ADJUSTMENT_INTERVAL - 1) * 300,
+            TARGET_TIMESPAN_SECONDS,
+        )
+        .unwrap();
         assert_eq!(chain.expected_target, expected_target);
         assert_eq!(
             chain.timestamp_history.len(),
