@@ -413,20 +413,18 @@ mod tests {
     fn rejects_transactions_with_too_many_inputs_or_outputs() {
         let (key, previous, mut set) = fixture();
         let mut too_many_inputs = spend(&key, previous.clone(), 90, 10);
-        too_many_inputs.inputs.resize(
-            MAX_UTXO_INPUTS + 1,
-            too_many_inputs.inputs[0].clone(),
-        );
+        too_many_inputs
+            .inputs
+            .resize(MAX_UTXO_INPUTS + 1, too_many_inputs.inputs[0].clone());
         assert_eq!(
             set.apply_transaction(&too_many_inputs),
             Err(UtxoError::TooManyInputs)
         );
 
         let mut too_many_outputs = spend(&key, previous, 90, 10);
-        too_many_outputs.outputs.resize(
-            MAX_UTXO_OUTPUTS + 1,
-            too_many_outputs.outputs[0].clone(),
-        );
+        too_many_outputs
+            .outputs
+            .resize(MAX_UTXO_OUTPUTS + 1, too_many_outputs.outputs[0].clone());
         assert_eq!(
             set.apply_transaction(&too_many_outputs),
             Err(UtxoError::TooManyOutputs)
