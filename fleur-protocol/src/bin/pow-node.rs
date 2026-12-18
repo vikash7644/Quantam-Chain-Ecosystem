@@ -83,7 +83,11 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
     let Some(header) = search_nonce(header, attempts) else {
         return Err(format!("no valid nonce found within {attempts} attempts").into());
     };
-    let mut block = PowBlock { header, miner, transactions };
+    let mut block = PowBlock {
+        header,
+        miner,
+        transactions,
+    };
     block.header.transactions_root = block.transactions_root()?;
     let hash = chain
         .append_block(&block)
@@ -115,7 +119,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("  FLEUR_POW_GENESIS_HASH       64-character hex genesis hash");
         println!("  FLEUR_POW_INITIAL_TARGET     64-character hex initial target");
         println!("  FLEUR_POW_GENESIS_TIMESTAMP  fixed Unix timestamp in seconds");
-        println!("  FLEUR_POW_JOURNAL            journal path (default ./data/fleur-pow-chain.jsonl)");
+        println!(
+            "  FLEUR_POW_JOURNAL            journal path (default ./data/fleur-pow-chain.jsonl)"
+        );
         println!("  FLEUR_MINER_ADDRESS          required for mine");
         println!("  FLEUR_POW_MAX_ATTEMPTS       bounded nonce attempts (default 1000000)");
         println!("This is a local single-process harness, not a network daemon.");
