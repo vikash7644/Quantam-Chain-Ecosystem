@@ -133,6 +133,40 @@ mod tests {
         assert_eq!(verify_pow_header(&header, 1, &[7; 32]), Ok(()));
     }
 
+    /// Keep this Rust verifier contract aligned with the executable
+    /// QORVYNT policy cases in qorvynt/pow_validation.qv. QORVYNT currently
+    /// checks fixture-sized integers; Rust remains authoritative for the
+    /// real 256-bit double-SHA-256 proof.
+    #[test]
+    fn rust_pow_verifier_matches_qorvynt_header_policy_contract() {
+        let valid = easy_header();
+        assert_eq!(verify_pow_header(&valid, 1, &[7; 32]), Ok(()));
+
+        let mut insufficient_work = valid.clone();
+        insufficient_work.target = [0; 32];
+        assert_eq!(
+            verify_pow_header(&insufficient_work, 1, &[7; 32]),
+            Err(PowError::InsufficientWork)
+        );
+
+        assert_eq!(
+            verify_pow_header(&valid, 2, &[7; 32]),
+            Err(PowError::BadHeight)
+        );
+        assert_eq!(
+            verify_pow_header(&valid, 1, &[8; 32]),
+            Err(PowError::BadParent)
+        );
+
+        // Invalid header fields must never be accepted as valid policy input.
+        let mut zero_height = valid.clone();
+        zero_height.height = 0;
+        assert_eq!(
+            verify_pow_header(&zero_height, 0, &[7; 32]),
+            Err(PowError::InsufficientWork)
+        );
+    }
+
     #[test]
     fn bounded_nonce_search_finds_a_solution_for_easy_target() {
         let mut header = easy_header();
