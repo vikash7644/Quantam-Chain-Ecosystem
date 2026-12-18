@@ -8,7 +8,6 @@ use fleur_protocol::{
     pow_chain::{PersistentPowChain, PowBlock},
     LedgerState,
 };
-use sha2::{Digest, Sha256};
 use std::{
     env,
     error::Error,
@@ -68,8 +67,6 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
     }
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let transactions = Vec::new();
-    let root_bytes = serde_json::to_vec(&(&miner, &transactions))?;
-    let transactions_root: [u8; 32] = Sha256::digest(root_bytes).into();
     let height = chain
         .chain
         .tip_height
@@ -78,7 +75,7 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
     let header = PowHeader {
         height,
         previous_hash: chain.chain.tip_hash,
-        transactions_root,
+        transactions_root: [0; 32],
         timestamp,
         target: chain.chain.expected_target,
         nonce: 0,
@@ -86,7 +83,8 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
     let Some(header) = search_nonce(header, attempts) else {
         return Err(format!("no valid nonce found within {attempts} attempts").into());
     };
-    let block = PowBlock { header, miner, transactions };
+    let mut block = PowBlock { header, miner, transactions };
+    block.header.transactions_root = block.transactions_root()?;
     let hash = chain
         .append_block(&block)
         .map_err(|error| format!("{error:?}"))?;
@@ -107,6 +105,25 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
 
 fn main() -> Result<(), Box<dyn Error>> {
     let command = env::args().nth(1).unwrap_or_else(|| "status".to_string());
+    if command == "--help" || command == "-h" || command == "help" {
+        println!("FLEUR experimental local PoW node");
+        println!("usage: fleur-pow-node [status|mine]");
+        println!("commands:");
+        println!("  status  replay the local PoW journal and show chain status");
+        println!("  mine    mine one empty-transaction block and persist it");
+        println!("configuration:");
+        println!("  FLEUR_POW_GENESIS_HASH       64-character hex genesis hash");
+        println!("  FLEUR_POW_INITIAL_TARGET     64-character hex initial target");
+        println!("  FLEUR_POW_GENESIS_TIMESTAMP  fixed Unix timestamp in seconds");
+        println!("  FLEUR_POW_JOURNAL            journal path (default ./data/fleur-pow-chain.jsonl)");
+        println!("  FLEUR_MINER_ADDRESS          required for mine");
+        println!("  FLEUR_POW_MAX_ATTEMPTS       bounded nonce attempts (default 1000000)");
+        println!("This is a local single-process harness, not a network daemon.");
+        return Ok(());
+    }
+    if command != "status" && command != "mine" {
+        return Err("usage: fleur-pow-node [status|mine|--help]".into());
+    }
     let mut chain = open_chain()?;
     match command.as_str() {
         "status" => {
@@ -119,7 +136,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("supply invariant: {}", chain.chain.ledger.supply_invariant_holds());
         }
         "mine" => mine_one_block(&mut chain)?,
-        _ => return Err("usage: cargo run --release --bin fleur-pow-node -- [status|mine]".into()),
     }
     Ok(())
 }
