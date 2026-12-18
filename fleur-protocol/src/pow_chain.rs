@@ -471,7 +471,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(reopened.chain.tip_height, 1);
-        assert_eq!(reopened.chain.retarget_start_timestamp, TEST_GENESIS_TIMESTAMP);
+        assert_eq!(
+            reopened.chain.retarget_start_timestamp,
+            TEST_GENESIS_TIMESTAMP
+        );
         assert_eq!(reopened.chain.tip_hash, expected_hash);
         assert_eq!(
             reopened.chain.ledger.issued_supply,
