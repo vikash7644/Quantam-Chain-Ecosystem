@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::pow::{
-    calculate_retarget, verify_pow_header, verify_median_time_past, PowError, PowHeader,
+    calculate_retarget, verify_median_time_past, verify_pow_header, PowError, PowHeader,
     DIFFICULTY_ADJUSTMENT_INTERVAL, TARGET_TIMESPAN_SECONDS,
 };
 
