@@ -54,3 +54,5 @@ jobs:
         run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/tx_validation.qv
       - name: Execute FLEUR PoW header policy with QORVYNT
         run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/pow_validation.qv
+      - name: Execute FLEUR mining reward policy with QORVYNT
+        run: cargo run --locked --manifest-path qorvynt-lang/Cargo.toml -- fleur-protocol/qorvynt/mining_reward.qv
