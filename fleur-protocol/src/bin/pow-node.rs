@@ -150,6 +150,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             );
         }
         "mine" => mine_one_block(&mut chain)?,
+        _ => unreachable!("command was validated before opening the chain"),
     }
     Ok(())
 }
