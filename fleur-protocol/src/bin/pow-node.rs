@@ -80,17 +80,20 @@ fn mine_one_block(chain: &mut PersistentPowChain) -> Result<(), Box<dyn Error>> 
         target: chain.chain.expected_target,
         nonce: 0,
     };
-    let Some(header) = search_nonce(header, attempts) else {
-        return Err(format!("no valid nonce found within {attempts} attempts").into());
-    };
     let mut block = PowBlock {
         header,
         miner,
         transactions,
     };
+    // Commit the miner and ordered transactions before searching for a nonce.
+    // Changing the root after mining would invalidate the proof-of-work hash.
     block.header.transactions_root = block
         .transactions_root()
         .map_err(|error| format!("{error:?}"))?;
+    let Some(header) = search_nonce(block.header, attempts) else {
+        return Err(format!("no valid nonce found within {attempts} attempts").into());
+    };
+    block.header = header;
     let hash = chain
         .append_block(&block)
         .map_err(|error| format!("{error:?}"))?;
