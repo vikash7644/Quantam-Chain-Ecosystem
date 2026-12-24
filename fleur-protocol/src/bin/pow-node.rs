@@ -116,7 +116,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let command = env::args().nth(1).unwrap_or_else(|| "status".to_string());
     if command == "--help" || command == "-h" || command == "help" {
         println!("FLEUR experimental local PoW node");
-        println!("usage: fleur-pow-node [status|mine]");
+        println!("usage: pow-node [status|mine]");
         println!("commands:");
         println!("  status  replay the local PoW journal and show chain status");
         println!("  mine    mine one empty-transaction block and persist it");
