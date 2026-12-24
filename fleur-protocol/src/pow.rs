@@ -63,8 +63,9 @@ pub fn search_nonce(mut header: PowHeader, max_attempts: u64) -> Option<PowHeade
 }
 
 /// Verify that a candidate header is linked to the expected chain tip and
-/// satisfies its committed PoW target. Difficulty-transition rules remain
-/// the responsibility of the future consensus integration.
+/// satisfies its committed PoW target. This helper checks header linkage and
+/// work only; `PowBlockchain` separately enforces its configured target,
+/// difficulty transitions, and timestamp-history rules.
 pub fn verify_pow_header(
     header: &PowHeader,
     expected_height: u64,
