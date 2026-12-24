@@ -1,8 +1,9 @@
 //! Provisional Fleur proof-of-work issuance schedule.
 //!
 //! Consensus constants are intentionally isolated here. This module computes
-//! the maximum block subsidy; it does not yet implement PoW validation, block
-//! rewards in the ledger, or authorized-miner certificates.
+//! the scheduled and supply-capped subsidy. The experimental `PowBlockchain`
+//! applies that subsidy during block validation; the legacy `Blockchain` path
+//! does not. Authorized-miner certificates are not implemented.
 
 /// Smallest unit: one FLEUR = 100,000,000 base units.
 pub const UNITS_PER_FLEUR: u128 = 100_000_000;
